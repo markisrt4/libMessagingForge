@@ -1,9 +1,14 @@
-"""Focused desktop formatting tests; no display or live SMS required."""
+"""Focused desktop formatting tests; skip when Tkinter is unavailable."""
 import unittest
 
-from techforge_messaging.desktop import conversation_label, format_timestamp
+try:
+    from techforge_messaging.desktop import conversation_label, format_timestamp
+except ImportError:
+    conversation_label = None
+    format_timestamp = None
 
 
+@unittest.skipIf(conversation_label is None, "Tkinter is not installed")
 class DesktopFormattingTests(unittest.TestCase):
     def test_conversation_label(self):
         self.assertEqual(conversation_label({"address": "+15551234567"}), "+15551234567")
