@@ -1,4 +1,4 @@
-"""KDE-friendly, read-only desktop SMS viewer.
+"""KDE-friendly SMS viewer with local draft composition (sending disabled).
 
 Uses Tkinter from the system Python. Network calls run off the UI thread.
 No SMS content or credentials are logged.
@@ -43,6 +43,8 @@ class MessagingWindow:
         self.conversations: list[dict] = []
         self.active_thread: int | None = None
         self.request_id = 0
+        self.drafts: dict[int, str] = {}
+        self.active_address = ""
 
         root.title("TechForge Messaging")
         root.geometry("1100x700")
@@ -104,6 +106,30 @@ class MessagingWindow:
         self.messages.configure(yscrollcommand=msg_scroll.set)
         msg_scroll.pack(side="right", fill="y")
         self.messages.pack(fill="both", expand=True)
+        composer = tk.Frame(right, bg=CARD, padx=14, pady=10)
+        composer.pack(fill="x")
+        self.draft_recipient = tk.Label(
+            composer, text="Select a conversation to compose a draft",
+            bg=CARD, fg=MUTED, anchor="w", font=("Sans", 10))
+        self.draft_recipient.pack(fill="x", pady=(0, 6))
+        self.draft_text = tk.Text(
+            composer, height=3, wrap="word", bg=PANEL, fg=TEXT,
+            insertbackground=TEXT, relief="flat", padx=10, pady=8,
+            font=("Sans", 11), state="disabled")
+        self.draft_text.pack(fill="x")
+        self.draft_text.bind("<KeyRelease>", self.update_draft)
+        controls = tk.Frame(composer, bg=CARD)
+        controls.pack(fill="x", pady=(6, 0))
+        self.draft_count = tk.Label(controls, text="0 characters",
+                                    bg=CARD, fg=MUTED)
+        self.draft_count.pack(side="left")
+        self.copy_button = tk.Button(
+            controls, text="Copy draft", command=self.copy_draft,
+            state="disabled", bg=PANEL, fg=TEXT, relief="flat",
+            padx=12, pady=5)
+        self.copy_button.pack(side="right")
+        tk.Label(controls, text="Send disabled", bg=CARD, fg=MUTED,
+                 padx=12).pack(side="right")
         tk.Label(right, text="READ ONLY  •  Sending is disabled until verified",
                  bg=CARD, fg=MUTED, anchor="w", padx=18, pady=10,
                  font=("Sans", 9)).pack(fill="x")
@@ -141,12 +167,42 @@ class MessagingWindow:
             self.status.configure(text="Invalid conversation ID", fg="#fca5a5")
             return
         self.active_thread = thread_id
+        self.active_address = conversation_label(item)
+        self.load_draft()
         self.request_id += 1
         request_id = self.request_id
         self.thread_title.configure(text=conversation_label(item))
         self.show_messages([])
         self.status.configure(text="Loading messages…", fg=MUTED)
         self.dispatch("messages", lambda: (request_id, self.client.messages(thread_id, 200)))
+
+    def update_draft(self, _event=None):
+        if self.active_thread is None:
+            return
+        value = self.draft_text.get("1.0", "end-1c")
+        self.drafts[self.active_thread] = value
+        self.draft_count.configure(text=f"{len(value)} characters")
+        self.copy_button.configure(state="normal" if value else "disabled")
+
+    def copy_draft(self):
+        if self.active_thread is None:
+            return
+        value = self.drafts.get(self.active_thread, "")
+        if value:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(value)
+            self.status.configure(text="Draft copied (not sent)", fg=MUTED)
+
+    def load_draft(self):
+        self.draft_text.configure(state="normal")
+        self.draft_text.delete("1.0", "end")
+        if self.active_thread is not None:
+            self.draft_text.insert("1.0", self.drafts.get(self.active_thread, ""))
+            self.draft_recipient.configure(text=f"Draft for {self.active_address}")
+        else:
+            self.draft_recipient.configure(text="Select a conversation to compose a draft")
+            self.draft_text.configure(state="disabled")
+        self.update_draft()
 
     def show_messages(self, items: list[dict]):
         self.messages.configure(state="normal")
