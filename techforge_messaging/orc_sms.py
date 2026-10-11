@@ -83,6 +83,15 @@ class OrcSmsClient:
             raise ValueError("limit must be 1..200")
         return self._get("/sms/conversations", limit=limit)
 
+    def contacts(self, limit: int = 200) -> list[dict]:
+        if not 1 <= limit <= 200:
+            raise ValueError("limit must be 1..200")
+        result = self._request_object("/sms/contacts?" + urlencode({"limit": limit}))
+        items = result.get("contacts")
+        if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+            raise SmsClientError("Invalid contacts response")
+        return items
+
     def messages(self, thread_id: int, limit: int = 50) -> list[dict]:
         if thread_id <= 0 or not 1 <= limit <= 200:
             raise ValueError("thread_id must be positive and limit must be 1..200")
