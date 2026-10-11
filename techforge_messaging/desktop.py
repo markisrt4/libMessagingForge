@@ -1,4 +1,4 @@
-"""KDE-friendly SMS viewer with local draft composition (sending disabled).
+"""KDE-friendly SMS viewer with confirmed, user-initiated sending.
 
 Uses Tkinter from the system Python. Network calls run off the UI thread.
 No SMS content or credentials are logged.
@@ -7,9 +7,10 @@ from __future__ import annotations
 
 from datetime import datetime
 import queue
+import uuid
 import threading
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, messagebox
 
 from .orc_sms import OrcSmsClient, SmsClientError, token_from_service_manager_env
 
@@ -45,6 +46,8 @@ class MessagingWindow:
         self.request_id = 0
         self.drafts: dict[int, str] = {}
         self.active_address = ""
+        self.send_in_progress = False
+        self.last_send_id: str | None = None
 
         root.title("TechForge Messaging")
         root.geometry("980x560")
@@ -128,10 +131,13 @@ class MessagingWindow:
             state="disabled", bg=PANEL, fg=TEXT, relief="flat",
             padx=12, pady=5)
         self.copy_button.pack(side="right")
-        tk.Label(controls, text="Send disabled", bg=CARD, fg=MUTED,
-                 padx=12).pack(side="right")
+        self.send_button = tk.Button(
+            controls, text="Send SMS", command=self.confirm_send,
+            state="disabled", bg=ACCENT, fg=BG, relief="flat",
+            padx=12, pady=5)
+        self.send_button.pack(side="right", padx=(8, 0))
         self.messages.pack(side="top", fill="both", expand=True)
-        tk.Label(composer, text="READ ONLY  •  No SMS will be sent",
+        tk.Label(composer, text="SMS sends require explicit confirmation",
                  bg=CARD, fg=MUTED, anchor="w",
                  font=("Sans", 9)).pack(fill="x", pady=(5, 0))
 
@@ -184,6 +190,38 @@ class MessagingWindow:
         self.drafts[self.active_thread] = value
         self.draft_count.configure(text=f"{len(value)} characters")
         self.copy_button.configure(state="normal" if value else "disabled")
+        self.send_button.configure(state="normal" if value.strip() and not self.send_in_progress else "disabled")
+
+    def confirm_send(self):
+        if self.send_in_progress or self.active_thread is None:
+            return
+        address = self.active_address
+        body = self.draft_text.get("1.0", "end-1c")
+        if not body.strip() or not address or address == "Unknown contact":
+            return
+        if len(body) > 4096:
+            messagebox.showerror("SMS too long", "SMS body must be at most 4096 characters.")
+            return
+        # Snapshot recipient and message before confirmation, never use a later selection.
+        confirmed = messagebox.askyesno(
+            "Confirm SMS transmission",
+            f"Send an SMS to:\\n{address}\\n\\n"
+            f"Message length: {len(body)} characters\\n\\n"
+            "This will transmit a real SMS through your phone. Continue?",
+            parent=self.root,
+        )
+        if not confirmed:
+            return
+        request_id = uuid.uuid4().hex
+        self.last_send_id = request_id
+        self.send_in_progress = True
+        self.send_button.configure(state="disabled")
+        self.status.configure(text="Submitting SMS…", fg=MUTED)
+        self.dispatch("send", self.client.send, address, body, request_id)
+
+    def check_send_status(self):
+        if self.last_send_id is not None:
+            self.dispatch("send_status", self.client.send_status, self.last_send_id)
 
     def copy_draft(self):
         if self.active_thread is None:
@@ -238,6 +276,33 @@ class MessagingWindow:
                     if request_id == self.request_id:
                         self.show_messages(messages)
                         self.status.configure(text=f"Connected · {len(messages)} messages", fg="#86efac")
+                elif kind == "send":
+                    self.send_in_progress = False
+                    self.status.configure(
+                        text="SMS submitted; transmission not yet confirmed",
+                        fg=MUTED)
+                    self.update_draft()
+                    self.root.after(1500, self.check_send_status)
+                elif kind == "send_error":
+                    self.send_in_progress = False
+                    self.status.configure(
+                        text="SMS result uncertain; do not retry automatically",
+                        fg="#fca5a5")
+                    self.update_draft()
+                    messagebox.showwarning(
+                        "SMS send result",
+                        "The request did not complete successfully. It may still have "
+                        "been transmitted. Check its status before attempting another send.",
+                        parent=self.root)
+                elif kind == "send_status":
+                    state = str(value.get("status", "unknown"))
+                    self.status.configure(
+                        text=f"SMS transmission status: {state} (not delivery confirmation)",
+                        fg="#86efac" if state == "sent" else MUTED)
+                elif kind == "send_status_error":
+                    self.status.configure(
+                        text="SMS status unavailable; do not resend automatically",
+                        fg="#fca5a5")
                 elif kind == "messages_error":
                     self.status.configure(text=str(value), fg="#fca5a5")
         except queue.Empty:
