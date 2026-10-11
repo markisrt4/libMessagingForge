@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import queue
+import re
 import uuid
 import threading
 import tkinter as tk
@@ -44,7 +45,7 @@ class MessagingWindow:
         self.conversations: list[dict] = []
         self.active_thread: int | None = None
         self.request_id = 0
-        self.drafts: dict[int, str] = {}
+        self.drafts: dict[str, str] = {}
         self.active_address = ""
         self.send_in_progress = False
         self.last_send_id: str | None = None
@@ -92,6 +93,9 @@ class MessagingWindow:
         scrollbar.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self.open_selected)
+        tk.Button(left, text="+ New Message", command=self.new_message,
+                  bg=CARD, fg=TEXT, relief="flat", padx=12, pady=7).pack(
+                      side="bottom", fill="x", padx=10, pady=8)
 
         right = tk.Frame(body, bg=PANEL)
         body.add(right, minsize=320)
@@ -183,17 +187,65 @@ class MessagingWindow:
         self.status.configure(text="Loading messages…", fg=MUTED)
         self.dispatch("messages", lambda: (request_id, self.client.messages(thread_id, 200)))
 
+    def draft_key(self) -> str:
+        return f"thread:{self.active_thread}" if self.active_thread is not None else f"to:{self.active_address}"
+
+    def new_message(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("New SMS")
+        dialog.configure(bg=PANEL)
+        dialog.geometry("420x190")
+        dialog.transient(self.root)
+        dialog.grab_set()
+        tk.Label(dialog, text="Recipient phone number or existing conversation",
+                 bg=PANEL, fg=TEXT, padx=14, pady=12).pack(fill="x")
+        known = list(dict.fromkeys(
+            str(item.get("address") or "") for item in self.conversations
+            if item.get("address")))
+        recipient = ttk.Combobox(dialog, values=known, font=("Sans", 12))
+        recipient.pack(fill="x", padx=14)
+        recipient.focus_set()
+        tk.Label(dialog, text="Type a number or choose from the dropdown.",
+                 bg=PANEL, fg=MUTED, padx=14, pady=8).pack(fill="x")
+        def choose():
+            address = recipient.get().strip()
+            # SMS numbers may be short codes or international numbers.
+            digits = re.sub(r"[^0-9]", "", address)
+            if not re.fullmatch(r"\\+?[0-9 ()-]{3,24}", address) or not 3 <= len(digits) <= 15:
+                messagebox.showerror("Invalid recipient", "Enter a valid phone number or SMS short code.", parent=dialog)
+                return
+            dialog.destroy()
+            # Existing thread selection is preferable when an exact address matches.
+            for index, item in enumerate(self.conversations):
+                if str(item.get("address") or "") == address:
+                    self.tree.selection_set(str(index))
+                    self.tree.see(str(index))
+                    self.open_selected()
+                    return
+            self.tree.selection_remove(self.tree.selection())
+            self.active_thread = None
+            self.active_address = address
+            self.request_id += 1
+            self.thread_title.configure(text=f"New message to {address}")
+            self.show_messages([])
+            self.load_draft()
+            self.draft_text.focus_set()
+            self.status.configure(text="New SMS draft (not sent)", fg=MUTED)
+        tk.Button(dialog, text="Compose", command=choose,
+                  bg=ACCENT, fg=BG, padx=12, pady=6).pack(pady=8)
+        recipient.bind("<Return>", lambda _event: choose())
+
     def update_draft(self, _event=None):
-        if self.active_thread is None:
+        if not self.active_address:
             return
         value = self.draft_text.get("1.0", "end-1c")
-        self.drafts[self.active_thread] = value
+        self.drafts[self.draft_key()] = value
         self.draft_count.configure(text=f"{len(value)} characters")
         self.copy_button.configure(state="normal" if value else "disabled")
         self.send_button.configure(state="normal" if value.strip() and not self.send_in_progress else "disabled")
 
     def confirm_send(self):
-        if self.send_in_progress or self.active_thread is None:
+        if self.send_in_progress or not self.active_address:
             return
         address = self.active_address
         body = self.draft_text.get("1.0", "end-1c")
@@ -224,9 +276,9 @@ class MessagingWindow:
             self.dispatch("send_status", self.client.send_status, self.last_send_id)
 
     def copy_draft(self):
-        if self.active_thread is None:
+        if not self.active_address:
             return
-        value = self.drafts.get(self.active_thread, "")
+        value = self.drafts.get(self.draft_key(), "")
         if value:
             self.root.clipboard_clear()
             self.root.clipboard_append(value)
@@ -235,8 +287,8 @@ class MessagingWindow:
     def load_draft(self):
         self.draft_text.configure(state="normal")
         self.draft_text.delete("1.0", "end")
-        if self.active_thread is not None:
-            self.draft_text.insert("1.0", self.drafts.get(self.active_thread, ""))
+        if self.active_address:
+            self.draft_text.insert("1.0", self.drafts.get(self.draft_key(), ""))
             self.draft_recipient.configure(text=f"Draft for {self.active_address}")
         else:
             self.draft_recipient.configure(text="Select a conversation to compose a draft")
