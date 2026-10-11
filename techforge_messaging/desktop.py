@@ -257,7 +257,17 @@ def main() -> int:
         print("Unable to open desktop display. Set DISPLAY and install python3-tk.")
         return 1
     MessagingWindow(root, client)
-    root.mainloop()
+    try:
+        root.mainloop()
+    except KeyboardInterrupt:
+        # Ctrl+C from the launching terminal is an intentional shutdown.
+        print("\nTechForge Messaging closed.")
+    finally:
+        try:
+            root.destroy()
+        except tk.TclError:
+            # The window may already have been destroyed by its close button.
+            pass
     return 0
 
 
