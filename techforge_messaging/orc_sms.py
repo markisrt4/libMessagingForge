@@ -1,4 +1,4 @@
-"""Read-only SMS client for the ORC Service Manager proxy.
+"""Authenticated SMS client for the ORC Service Manager proxy.
 
 No Android credential is used here. The client authenticates with the separate
 ORC SMS client token. Never log or print response bodies by default.
@@ -87,3 +87,56 @@ class OrcSmsClient:
         if thread_id <= 0 or not 1 <= limit <= 200:
             raise ValueError("thread_id must be positive and limit must be 1..200")
         return self._get("/sms/messages", thread_id=thread_id, limit=limit)
+
+    def _request_object(self, path: str, *, payload: dict | None = None) -> dict:
+        """Make an authenticated JSON request without exposing sensitive responses."""
+        body = json.dumps(payload).encode("utf-8") if payload is not None else None
+        request = Request(
+            self._base_url + path,
+            data=body,
+            headers={
+                "Authorization": "Bearer " + self._token,
+                "Content-Type": "application/json",
+            },
+            method="POST" if body is not None else "GET",
+        )
+        try:
+            with urlopen(request, timeout=8) as response:
+                if response.status != 200:
+                    raise SmsClientError("SMS proxy returned unexpected status")
+                raw = response.read(65537)
+        except HTTPError as exc:
+            raise SmsClientError(f"SMS proxy HTTP {exc.code}") from None
+        except (URLError, TimeoutError, OSError) as exc:
+            raise SmsClientError("SMS proxy unavailable; send outcome may be unknown") from exc
+        if len(raw) > 65536:
+            raise SmsClientError("SMS response too large")
+        try:
+            result = json.loads(raw)
+            if not isinstance(result, dict):
+                raise ValueError("Unexpected SMS response")
+            return result
+        except (ValueError, TypeError) as exc:
+            raise SmsClientError("Invalid SMS proxy response") from exc
+
+    def send(self, address: str, body: str, request_id: str) -> dict:
+        """Submit once. Caller owns request ID and must not retry ambiguously."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", request_id):
+            raise ValueError("Invalid SMS request ID")
+        if not address or not address.strip() or len(address) > 128:
+            raise ValueError("Invalid recipient")
+        if not body or not body.strip() or len(body) > 4096:
+            raise ValueError("SMS body must be 1..4096 characters")
+        result = self._request_object("/sms/send", payload={
+            "request_id": request_id, "address": address, "body": body,
+        })
+        if result.get("request_id") != request_id:
+            raise SmsClientError("Unexpected SMS send acknowledgement")
+        return result
+
+    def send_status(self, request_id: str) -> dict:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", request_id):
+            raise ValueError("Invalid SMS request ID")
+        return self._request_object(
+            "/sms/send/status?" + urlencode({"request_id": request_id})
+        )
