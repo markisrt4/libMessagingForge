@@ -212,7 +212,7 @@ class MessagingWindow:
             address = recipient.get().strip()
             # SMS numbers may be short codes or international numbers.
             digits = re.sub(r"[^0-9]", "", address)
-            if not re.fullmatch(r"\\+?[0-9 ()-]{3,24}", address) or not 3 <= len(digits) <= 15:
+            if not re.fullmatch(r"\+?[0-9 ()-]{3,24}", address) or not 3 <= len(digits) <= 15:
                 messagebox.showerror("Invalid recipient", "Enter a valid phone number or SMS short code.", parent=dialog)
                 return
             dialog.destroy()
