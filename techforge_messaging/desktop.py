@@ -47,8 +47,8 @@ class MessagingWindow:
         self.active_address = ""
 
         root.title("TechForge Messaging")
-        root.geometry("1100x700")
-        root.minsize(720, 450)
+        root.geometry("980x560")
+        root.minsize(600, 350)
         root.configure(bg=BG)
         style = ttk.Style(root)
         style.theme_use("clam")
@@ -78,7 +78,7 @@ class MessagingWindow:
         body.pack(fill="both", expand=True, padx=16, pady=(0, 12))
 
         left = tk.Frame(body, bg=PANEL)
-        body.add(left, minsize=240, width=340)
+        body.add(left, minsize=180, width=270)
         tk.Label(left, text="Conversations", bg=PANEL, fg=TEXT,
                  font=("Sans", 14, "bold"), anchor="w", padx=16,
                  pady=14).pack(fill="x")
@@ -91,7 +91,7 @@ class MessagingWindow:
         self.tree.bind("<<TreeviewSelect>>", self.open_selected)
 
         right = tk.Frame(body, bg=PANEL)
-        body.add(right, minsize=380)
+        body.add(right, minsize=320)
         self.thread_title = tk.Label(right, text="Select a conversation",
                                      bg=PANEL, fg=TEXT, font=("Sans", 14, "bold"),
                                      anchor="w", padx=18, pady=14)
@@ -105,15 +105,15 @@ class MessagingWindow:
         msg_scroll = ttk.Scrollbar(right, orient="vertical", command=self.messages.yview)
         self.messages.configure(yscrollcommand=msg_scroll.set)
         msg_scroll.pack(side="right", fill="y")
-        self.messages.pack(fill="both", expand=True)
-        composer = tk.Frame(right, bg=CARD, padx=14, pady=10)
-        composer.pack(fill="x")
+        # Reserve composer space first so Text cannot push it below the window.
+        composer = tk.Frame(right, bg=CARD, padx=10, pady=6)
+        composer.pack(side="bottom", fill="x")
         self.draft_recipient = tk.Label(
             composer, text="Select a conversation to compose a draft",
             bg=CARD, fg=MUTED, anchor="w", font=("Sans", 10))
         self.draft_recipient.pack(fill="x", pady=(0, 6))
         self.draft_text = tk.Text(
-            composer, height=3, wrap="word", bg=PANEL, fg=TEXT,
+            composer, height=2, wrap="word", bg=PANEL, fg=TEXT,
             insertbackground=TEXT, relief="flat", padx=10, pady=8,
             font=("Sans", 11), state="disabled")
         self.draft_text.pack(fill="x")
@@ -130,9 +130,10 @@ class MessagingWindow:
         self.copy_button.pack(side="right")
         tk.Label(controls, text="Send disabled", bg=CARD, fg=MUTED,
                  padx=12).pack(side="right")
-        tk.Label(right, text="READ ONLY  •  Sending is disabled until verified",
-                 bg=CARD, fg=MUTED, anchor="w", padx=18, pady=10,
-                 font=("Sans", 9)).pack(fill="x")
+        self.messages.pack(side="top", fill="both", expand=True)
+        tk.Label(composer, text="READ ONLY  •  No SMS will be sent",
+                 bg=CARD, fg=MUTED, anchor="w",
+                 font=("Sans", 9)).pack(fill="x", pady=(5, 0))
 
         root.after(100, self.poll)
         self.refresh()
