@@ -86,6 +86,10 @@ class MessagingWindow:
         tk.Label(left, text="Conversations", bg=PANEL, fg=TEXT,
                  font=("Sans", 14, "bold"), anchor="w", padx=16,
                  pady=14).pack(fill="x")
+        tk.Button(left, text="+ New Message", command=self.new_message,
+                  bg=ACCENT, fg=BG, activebackground=BORDER,
+                  relief="flat", padx=12, pady=7).pack(
+                      side="top", fill="x", padx=10, pady=(0, 8))
         self.tree = ttk.Treeview(left, columns=("when",), show="tree",
                                  selectmode="browse", style="TF.Treeview")
         scrollbar = ttk.Scrollbar(left, orient="vertical", command=self.tree.yview)
@@ -93,9 +97,6 @@ class MessagingWindow:
         scrollbar.pack(side="right", fill="y")
         self.tree.pack(side="left", fill="both", expand=True)
         self.tree.bind("<<TreeviewSelect>>", self.open_selected)
-        tk.Button(left, text="+ New Message", command=self.new_message,
-                  bg=CARD, fg=TEXT, relief="flat", padx=12, pady=7).pack(
-                      side="bottom", fill="x", padx=10, pady=8)
 
         right = tk.Frame(body, bg=PANEL)
         body.add(right, minsize=320)
