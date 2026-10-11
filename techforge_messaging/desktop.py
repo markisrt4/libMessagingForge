@@ -205,8 +205,8 @@ class MessagingWindow:
         # Snapshot recipient and message before confirmation, never use a later selection.
         confirmed = messagebox.askyesno(
             "Confirm SMS transmission",
-            f"Send an SMS to:\\n{address}\\n\\n"
-            f"Message length: {len(body)} characters\\n\\n"
+            f"Send an SMS to:\n{address}\n\n"
+            f"Message length: {len(body)} characters\n\n"
             "This will transmit a real SMS through your phone. Continue?",
             parent=self.root,
         )
