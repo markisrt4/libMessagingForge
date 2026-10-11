@@ -195,7 +195,7 @@ class MessagingWindow:
         dialog = tk.Toplevel(self.root)
         dialog.title("New SMS")
         dialog.configure(bg=PANEL)
-        dialog.geometry("420x190")
+        dialog.geometry("440x230")
         dialog.transient(self.root)
         dialog.grab_set()
         tk.Label(dialog, text="Recipient phone number or existing conversation",
@@ -203,13 +203,24 @@ class MessagingWindow:
         known = list(dict.fromkeys(
             str(item.get("address") or "") for item in self.conversations
             if item.get("address")))
+        choices = {number: number for number in known}
         recipient = ttk.Combobox(dialog, values=known, font=("Sans", 12))
         recipient.pack(fill="x", padx=14)
         recipient.focus_set()
+        lookup_status = tk.StringVar(value="Loading phone contacts…")
+        def load_contacts():
+            try:
+                contacts = self.client.contacts(200)
+                self.events.put(("contact_choices", (dialog, recipient, choices, lookup_status, contacts)))
+            except (SmsClientError, ValueError):
+                self.events.put(("contact_choices_error", (dialog, lookup_status)))
+        threading.Thread(target=load_contacts, daemon=True).start()
+        tk.Label(dialog, textvariable=lookup_status, bg=PANEL, fg=MUTED).pack(fill="x")
         tk.Label(dialog, text="Type a number or choose from the dropdown.",
                  bg=PANEL, fg=MUTED, padx=14, pady=8).pack(fill="x")
         def choose():
-            address = recipient.get().strip()
+            selected = recipient.get().strip()
+            address = choices.get(selected, selected)
             # SMS numbers may be short codes or international numbers.
             digits = re.sub(r"[^0-9]", "", address)
             if not re.fullmatch(r"\+?[0-9 ()-]{3,24}", address) or not 3 <= len(digits) <= 15:
@@ -313,7 +324,21 @@ class MessagingWindow:
         try:
             while True:
                 kind, value = self.events.get_nowait()
-                if kind == "conversations":
+                if kind == "contact_choices":
+                    dialog, recipient, choices, lookup_status, contacts = value
+                    if dialog.winfo_exists():
+                        for item in contacts:
+                            number = str(item.get("number") or "").strip()
+                            name = str(item.get("name") or "").strip()
+                            if number:
+                                choices[f"{name} ({number})" if name else number] = number
+                        recipient.configure(values=sorted(choices))
+                        lookup_status.set(f"{len(contacts)} phone contact entries available")
+                elif kind == "contact_choices_error":
+                    dialog, lookup_status = value
+                    if dialog.winfo_exists():
+                        lookup_status.set("Contacts unavailable; manual entry still works")
+                elif kind == "conversations":
                     self.conversations = value
                     self.tree.delete(*self.tree.get_children())
                     for index, item in enumerate(value):
