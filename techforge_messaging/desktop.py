@@ -43,6 +43,7 @@ class MessagingWindow:
         self.client = client
         self.events: queue.Queue[tuple[str, object]] = queue.Queue()
         self.conversations: list[dict] = []
+        self.contact_names: dict[str, str] = {}
         self.active_thread: int | None = None
         self.request_id = 0
         self.drafts: dict[str, str] = {}
@@ -160,10 +161,32 @@ class MessagingWindow:
                 self.events.put((kind + "_error", "Unexpected SMS client error"))
         threading.Thread(target=worker, daemon=True).start()
 
+    @staticmethod
+    def number_key(value: str) -> str:
+        digits = re.sub(r"[^0-9]", "", value)
+        return digits[-10:] if len(digits) == 11 and digits.startswith("1") else digits
+
+    def display_address(self, address: str) -> str:
+        name = self.contact_names.get(self.number_key(address), "")
+        return f"{name} ({address})" if name else address
+
+    def redraw_conversations(self):
+        selected = self.tree.selection()
+        self.tree.delete(*self.tree.get_children())
+        for index, item in enumerate(self.conversations):
+            address = conversation_label(item)
+            self.tree.insert("", "end", iid=str(index),
+                             text=f"  {self.display_address(address)}\n  {format_timestamp(item.get('date'))}")
+        if selected and int(selected[0]) < len(self.conversations):
+            self.tree.selection_set(selected[0])
+        if self.active_address:
+            self.thread_title.configure(text=self.display_address(self.active_address))
+
     def refresh(self):
         self.status.configure(text="Loading conversations…", fg=MUTED)
         self.refresh_button.configure(state="disabled")
         self.dispatch("conversations", self.client.conversations, 200)
+        self.dispatch("contacts_refresh", self.client.contacts, 200)
 
     def open_selected(self, _event=None):
         selected = self.tree.selection()
@@ -183,7 +206,7 @@ class MessagingWindow:
         self.load_draft()
         self.request_id += 1
         request_id = self.request_id
-        self.thread_title.configure(text=conversation_label(item))
+        self.thread_title.configure(text=self.display_address(self.active_address))
         self.show_messages([])
         self.status.configure(text="Loading messages…", fg=MUTED)
         self.dispatch("messages", lambda: (request_id, self.client.messages(thread_id, 200)))
@@ -195,16 +218,16 @@ class MessagingWindow:
         dialog = tk.Toplevel(self.root)
         dialog.title("New SMS")
         dialog.configure(bg=PANEL)
-        dialog.geometry("440x230")
+        dialog.geometry("440x300")
         dialog.transient(self.root)
         dialog.grab_set()
-        tk.Label(dialog, text="Recipient phone number or existing conversation",
+        tk.Label(dialog, text="Recipient number or Android contact",
                  bg=PANEL, fg=TEXT, padx=14, pady=12).pack(fill="x")
         known = list(dict.fromkeys(
             str(item.get("address") or "") for item in self.conversations
             if item.get("address")))
-        choices = {number: number for number in known}
-        recipient = ttk.Combobox(dialog, values=known, font=("Sans", 12))
+        choices = {self.display_address(number): number for number in known}
+        recipient = ttk.Combobox(dialog, values=sorted(choices), font=("Sans", 12))
         recipient.pack(fill="x", padx=14)
         recipient.focus_set()
         lookup_status = tk.StringVar(value="Loading phone contacts…")
@@ -338,12 +361,18 @@ class MessagingWindow:
                     dialog, lookup_status = value
                     if dialog.winfo_exists():
                         lookup_status.set("Contacts unavailable; manual entry still works")
+                elif kind == "contacts_refresh":
+                    self.contact_names = {
+                        self.number_key(str(item.get("number") or "")): str(item.get("name") or "").strip()
+                        for item in value
+                        if item.get("number") and str(item.get("name") or "").strip()
+                    }
+                    self.redraw_conversations()
+                elif kind == "contacts_refresh_error":
+                    pass
                 elif kind == "conversations":
                     self.conversations = value
-                    self.tree.delete(*self.tree.get_children())
-                    for index, item in enumerate(value):
-                        self.tree.insert("", "end", iid=str(index),
-                                         text=f"  {conversation_label(item)}\n  {format_timestamp(item.get('date'))}")
+                    self.redraw_conversations()
                     self.status.configure(text=f"Connected · {len(value)} conversations", fg="#86efac")
                     self.refresh_button.configure(state="normal")
                 elif kind == "conversations_error":
