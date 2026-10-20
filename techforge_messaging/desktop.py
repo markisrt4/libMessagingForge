@@ -13,6 +13,8 @@ import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from .recipients import recipient_choices, search_recipients, valid_recipient
+
 from .orc_sms import OrcSmsClient, SmsClientError, token_from_service_manager_env
 
 BG = "#141b25"
@@ -37,6 +39,138 @@ def conversation_label(item: dict) -> str:
     return str(item.get("address") or "Unknown contact")
 
 
+class RecipientPicker(tk.Toplevel):
+    """Compact, local search over the existing bounded contacts response."""
+
+    def __init__(self, parent, addresses, on_choose, on_close):
+        super().__init__(parent)
+        self.addresses = addresses
+        self.on_choose = on_choose
+        self.on_close = on_close
+        self.choices = recipient_choices([], addresses)
+        self.visible_choices = ()
+        self.closed = False
+        self.title("New SMS")
+        self.configure(bg=PANEL)
+        self.transient(parent)
+        # Fit inside the current viewport as well as the physical X11 screen.
+        width = max(1, min(440, parent.winfo_width(), parent.winfo_screenwidth() - 32))
+        height = max(1, min(400, parent.winfo_height(), parent.winfo_screenheight() - 64))
+        self.geometry(f"{width}x{height}")
+        self.columnconfigure(0, weight=1)
+        self.rowconfigure(3, weight=1)
+        tk.Label(self, text="Search name or number", bg=PANEL, fg=TEXT,
+                 anchor="w").grid(row=0, column=0, sticky="ew", padx=12, pady=(8, 4))
+        self.query = tk.StringVar()
+        self.entry = ttk.Entry(self, textvariable=self.query, font=("Sans", 12))
+        self.entry.grid(row=1, column=0, sticky="ew", padx=12)
+        self.status = tk.StringVar(value="Loading contacts… Recent numbers available.")
+        self.status_label = tk.Label(self, textvariable=self.status, bg=PANEL, fg=MUTED,
+                                    anchor="w", justify="left", wraplength=max(100, width - 24))
+        self.status_label.grid(row=2, column=0, sticky="ew", padx=12, pady=4)
+        self.bind("<Configure>", lambda event: self.status_label.configure(
+            wraplength=max(100, event.width - 24)) if event.widget is self else None)
+        results = tk.Frame(self, bg=PANEL)
+        results.grid(row=3, column=0, sticky="nsew", padx=12)
+        results.rowconfigure(0, weight=1)
+        results.columnconfigure(0, weight=1)
+        style = ttk.Style(self)
+        style.configure("Picker.Treeview", background=PANEL, foreground=TEXT,
+                        fieldbackground=PANEL, rowheight=48, font=("Sans", 11))
+        style.map("Picker.Treeview", background=[("selected", CARD)],
+                  foreground=[("selected", TEXT)])
+        self.results = ttk.Treeview(results, show="tree", selectmode="browse",
+                                    style="Picker.Treeview", height=3)
+        self.results.column("#0", width=200, minwidth=80, stretch=True)
+        self.results.grid(row=0, column=0, sticky="nsew")
+        scroll = ttk.Scrollbar(results, orient="vertical", command=self.results.yview)
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.results.configure(yscrollcommand=scroll.set)
+        horizontal = ttk.Scrollbar(results, orient="horizontal", command=self.results.xview)
+        horizontal.grid(row=1, column=0, sticky="ew")
+        self.results.configure(xscrollcommand=horizontal.set)
+        buttons = tk.Frame(self, bg=PANEL)
+        buttons.grid(row=4, column=0, sticky="ew", padx=12, pady=8)
+        self.use_selected = ttk.Button(buttons, text="Use selected", command=self.choose_selected,
+                                       state="disabled")
+        self.use_selected.grid(row=0, column=0, sticky="ew")
+        self.use_typed = ttk.Button(buttons, text="Use typed number", command=self.choose_typed,
+                                    state="disabled")
+        self.use_typed.grid(row=0, column=1, sticky="ew", padx=(6, 0))
+        buttons.columnconfigure((0, 1), weight=1)
+        ttk.Button(buttons, text="Cancel", command=self.close).grid(
+            row=1, column=0, columnspan=2, sticky="e", pady=(4, 0))
+        self.results.bind("<<TreeviewSelect>>", self.selection_changed)
+        self.results.bind("<Double-1>", lambda event: self.choose_selected())
+        self.results.bind("<Return>", lambda event: self.choose_selected())
+        self.entry.bind("<Down>", self.focus_results)
+        self.entry.bind("<Return>", lambda event: self.choose_typed())
+        self.bind("<Escape>", lambda event: self.close())
+        self.protocol("WM_DELETE_WINDOW", self.close)
+        self.query.trace_add("write", lambda *args: self.render())
+        self.render()
+        self.grab_set()
+        self.entry.focus_set()
+
+    def render(self):
+        self.visible_choices = search_recipients(self.choices, self.query.get())
+        self.results.delete(*self.results.get_children())
+        # Use row indexes for identity; duplicate names never overwrite numbers.
+        from tkinter.font import Font
+        font = Font(self, font=("Sans", 11))
+        longest = 200
+        for index, choice in enumerate(self.visible_choices):
+            name = " ".join(choice.name.split()) or "Phone number"
+            self.results.insert("", "end", iid=str(index), text=f"{name}\n{choice.number}")
+            longest = max(longest, font.measure(name) + 32, font.measure(choice.number) + 32)
+        self.results.column("#0", width=longest)
+        self.use_selected.configure(state="disabled")
+        self.use_typed.configure(state="normal" if valid_recipient(self.query.get()) else "disabled")
+
+    def set_contacts(self, contacts):
+        if self.closed:
+            return
+        self.choices = recipient_choices(contacts, self.addresses)
+        self.render()  # Preserve the user's query, never auto-select a new row.
+        self.status.set(f"{len(contacts)} contact entries loaded (up to 200). Select a row or type a number.")
+
+    def contacts_unavailable(self):
+        if not self.closed:
+            self.status.set("Contacts unavailable. Search recent numbers or type a number.")
+
+    def selection_changed(self, _event=None):
+        self.use_selected.configure(state="normal" if self.results.selection() else "disabled")
+
+    def focus_results(self, _event=None):
+        children = self.results.get_children()
+        if children:
+            self.results.focus_set()
+            self.results.selection_set(children[0])
+            self.results.focus(children[0])
+        return "break"
+
+    def choose_selected(self):
+        selected = self.results.selection()
+        if not self.closed and selected:
+            self.finish(self.visible_choices[int(selected[0])].number)
+
+    def choose_typed(self):
+        address = self.query.get().strip()
+        if not self.closed and valid_recipient(address):
+            self.finish(address)
+
+    def finish(self, address):
+        self.close()
+        self.on_choose(address)
+
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        self.on_close()
+        self.destroy()
+
+
 class MessagingWindow:
     def __init__(self, root: tk.Tk, client: OrcSmsClient):
         self.root = root
@@ -50,6 +184,7 @@ class MessagingWindow:
         self.active_address = ""
         self.send_in_progress = False
         self.last_send_id: str | None = None
+        self.recipient_picker = None
 
         root.title("TechForge Messaging")
         root.geometry("980x560")
@@ -215,60 +350,38 @@ class MessagingWindow:
         return f"thread:{self.active_thread}" if self.active_thread is not None else f"to:{self.active_address}"
 
     def new_message(self):
-        dialog = tk.Toplevel(self.root)
-        dialog.title("New SMS")
-        dialog.configure(bg=PANEL)
-        dialog.geometry("440x300")
-        dialog.transient(self.root)
-        dialog.grab_set()
-        tk.Label(dialog, text="Recipient number or Android contact",
-                 bg=PANEL, fg=TEXT, padx=14, pady=12).pack(fill="x")
-        known = list(dict.fromkeys(
-            str(item.get("address") or "") for item in self.conversations
-            if item.get("address")))
-        choices = {self.display_address(number): number for number in known}
-        recipient = ttk.Combobox(dialog, values=sorted(choices), font=("Sans", 12))
-        recipient.pack(fill="x", padx=14)
-        recipient.focus_set()
-        lookup_status = tk.StringVar(value="Loading phone contacts…")
+        if self.recipient_picker is not None:
+            self.recipient_picker.lift()
+            return
+        addresses = [str(item.get("address") or "") for item in self.conversations]
+        picker = RecipientPicker(self.root, addresses, self.compose_recipient,
+                                 lambda: setattr(self, "recipient_picker", None))
+        self.recipient_picker = picker
         def load_contacts():
             try:
-                contacts = self.client.contacts(200)
-                self.events.put(("contact_choices", (dialog, recipient, choices, lookup_status, contacts)))
-            except (SmsClientError, ValueError):
-                self.events.put(("contact_choices_error", (dialog, lookup_status)))
-        threading.Thread(target=load_contacts, daemon=True).start()
-        tk.Label(dialog, textvariable=lookup_status, bg=PANEL, fg=MUTED).pack(fill="x")
-        tk.Label(dialog, text="Type a number or choose from the dropdown.",
-                 bg=PANEL, fg=MUTED, padx=14, pady=8).pack(fill="x")
-        def choose():
-            selected = recipient.get().strip()
-            address = choices.get(selected, selected)
-            # SMS numbers may be short codes or international numbers.
-            digits = re.sub(r"[^0-9]", "", address)
-            if not re.fullmatch(r"\+?[0-9 ()-]{3,24}", address) or not 3 <= len(digits) <= 15:
-                messagebox.showerror("Invalid recipient", "Enter a valid phone number or SMS short code.", parent=dialog)
+                result = self.client.contacts(200)
+            except Exception:
+                result = None
+            return picker, result
+        self.dispatch("picker_contacts", load_contacts)
+
+    def compose_recipient(self, address: str):
+        # Selecting a recipient only opens a draft. Sending retains confirmation.
+        for index, item in enumerate(self.conversations):
+            if str(item.get("address") or "") == address:
+                self.tree.selection_set(str(index))
+                self.tree.see(str(index))
+                self.open_selected()
                 return
-            dialog.destroy()
-            # Existing thread selection is preferable when an exact address matches.
-            for index, item in enumerate(self.conversations):
-                if str(item.get("address") or "") == address:
-                    self.tree.selection_set(str(index))
-                    self.tree.see(str(index))
-                    self.open_selected()
-                    return
-            self.tree.selection_remove(self.tree.selection())
-            self.active_thread = None
-            self.active_address = address
-            self.request_id += 1
-            self.thread_title.configure(text=f"New message to {address}")
-            self.show_messages([])
-            self.load_draft()
-            self.draft_text.focus_set()
-            self.status.configure(text="New SMS draft (not sent)", fg=MUTED)
-        tk.Button(dialog, text="Compose", command=choose,
-                  bg=ACCENT, fg=BG, padx=12, pady=6).pack(pady=8)
-        recipient.bind("<Return>", lambda _event: choose())
+        self.tree.selection_remove(self.tree.selection())
+        self.active_thread = None
+        self.active_address = address
+        self.request_id += 1
+        self.thread_title.configure(text=f"New message to {self.display_address(address)}")
+        self.show_messages([])
+        self.load_draft()
+        self.draft_text.focus_set()
+        self.status.configure(text="New SMS draft (not sent)", fg=MUTED)
 
     def update_draft(self, _event=None):
         if not self.active_address:
@@ -347,20 +460,14 @@ class MessagingWindow:
         try:
             while True:
                 kind, value = self.events.get_nowait()
-                if kind == "contact_choices":
-                    dialog, recipient, choices, lookup_status, contacts = value
-                    if dialog.winfo_exists():
-                        for item in contacts:
-                            number = str(item.get("number") or "").strip()
-                            name = str(item.get("name") or "").strip()
-                            if number:
-                                choices[f"{name} ({number})" if name else number] = number
-                        recipient.configure(values=sorted(choices))
-                        lookup_status.set(f"{len(contacts)} phone contact entries available")
-                elif kind == "contact_choices_error":
-                    dialog, lookup_status = value
-                    if dialog.winfo_exists():
-                        lookup_status.set("Contacts unavailable; manual entry still works")
+                if kind == "picker_contacts":
+                    picker, contacts = value
+                    # A closed/replaced picker must never receive a late result.
+                    if picker is self.recipient_picker:
+                        if contacts is None:
+                            picker.contacts_unavailable()
+                        else:
+                            picker.set_contacts(contacts)
                 elif kind == "contacts_refresh":
                     self.contact_names = {
                         self.number_key(str(item.get("number") or "")): str(item.get("name") or "").strip()

@@ -20,19 +20,22 @@ Prove that a Linux test client can securely request an SMS send through Android 
 
 ## Status
 
-Project initialization. No SMS functionality implemented or tested yet.
+SMS conversations, message history, drafts, Android contact lookup, and explicitly
+confirmed SMS sends are implemented on the Android SMS bridge feature branch.
 
-## Desktop SMS viewer (read-only preview)
+## Desktop SMS client
 
 The first desktop interface is implemented in `techforge_messaging.desktop` using
 Python's standard Tkinter GUI. It shows up to 200 conversations, and up to 200
 messages in the selected thread. The viewer uses the independently authenticated
-local ORC SMS proxy at `127.0.0.1:8769`; it does not send SMS.
+local ORC SMS proxy at `127.0.0.1:8769`. Sending requires the separate Send SMS
+action and explicit transmission confirmation; choosing a recipient only opens a draft.
 
 On a Debian desktop with access to the **same local ORC Service Manager**
 and its private `~/.config/openroadcode/service-manager/env` token:
 
 ```bash
+git switch feature/android-sms-bridge
 sudo apt install python3-tk
 python3 -m techforge_messaging.desktop
 ```
@@ -44,4 +47,40 @@ a separately designed authenticated tunnel, **not** changing the proxy to an
 unprotected LAN endpoint.
 
 For headless smoke testing, continue using `python -m techforge_messaging`.
-The GUI has not yet been manually validated on KDE or Termux X11.
+The new contact picker still needs manual verification on Termux X11.
+
+## Searchable recipient picker
+
+**New Message** opens a resizable contact list sized to the current display and
+window. Search names (case insensitive) or numbers (with or without spaces,
+parentheses, dots, and dashes). Each row displays a name and its full number;
+duplicate names and multiple numbers remain separate choices. Long rows can be
+scrolled horizontally. Choose **Use selected**, double-click a row, or press Down
+from search and then Enter in the list. No row is selected automatically.
+
+For a manual recipient or SMS short code, type the number and choose **Use typed
+number** or press Enter in the search field. Names cannot be used as manual
+numbers. Editing search clears the previous selection. Escape or Cancel closes
+the picker without changing the draft. Contacts load in the background; closed
+pickers ignore late replies. Recent conversation numbers and manual entry remain
+available if contact lookup fails or permission is denied.
+
+Search covers the existing API's first **200 phone contact entries**, sorted by
+Android display name, plus loaded conversation numbers. It is local filtering,
+not a search of the entire Android address book. Multiple numbers count toward
+the 200-entry limit. A contact outside that response can still be entered manually.
+This change adds no dependencies, permissions, endpoints, or credential handling.
+
+From this repository, run tests with an active X11 display:
+
+```sh
+git switch feature/android-sms-bridge
+git pull --ff-only
+python -m unittest discover -s tests -v
+python -m techforge_messaging.desktop
+```
+
+Picker GUI tests skip explicitly when no display is available; pure recipient
+search tests do not need Tk or a network. See
+[device verification](docs/contact-picker-verification.md) for installation and
+manual checks, including the Android Simple-mode Contacts permission fix.
