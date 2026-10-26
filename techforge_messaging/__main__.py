@@ -51,10 +51,26 @@ def main() -> int:
     add_connection_arguments(parser)
     parser.add_argument("--import-token-from-ssh", metavar="HOST_ALIAS",
                         help="Import only the phone's SMS token via a configured SSH host alias")
+    parser.add_argument("--check-phone-via-ssh", metavar="HOST_ALIAS",
+                        help="Check both phone SMS authentication hops over SSH, without personal data")
     parser.add_argument("--thread-id", type=int, help="Also verify access to a specific thread")
     parser.add_argument("--check-setup", action="store_true",
                         help="Check local configuration and SMS capabilities without personal data")
     args = parser.parse_args()
+    if args.check_phone_via_ssh:
+        if args.import_token_from_ssh or args.check_setup or args.thread_id is not None:
+            parser.error("--check-phone-via-ssh cannot be combined with other checks or import")
+        from .ssh_setup import check_phone_sms
+        try:
+            report = check_phone_sms(args.check_phone_via_ssh)
+        except SmsClientError as exc:
+            print("Phone SMS check failed:", exc)
+            return 1
+        print("Phone Termux proxy (credential from phone config):", report["proxy_http"])
+        print("Phone Android gateway (credential available to Termux):", report["android_http"])
+        print("Android credential source:", report["android_credential_source"])
+        print("No credentials or response bodies displayed. No SMS was sent.")
+        return 0 if report["proxy_http"] == report["android_http"] == 200 else 1
     if args.import_token_from_ssh:
         if args.check_setup or args.thread_id is not None or args.config is None:
             parser.error("--import-token-from-ssh requires --config and cannot be combined with checks")

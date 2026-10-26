@@ -5,6 +5,7 @@ credential is copied. Never print captured SSH output or exception details.
 """
 from pathlib import Path
 import os
+import json
 import re
 import shlex
 import subprocess
@@ -32,20 +33,27 @@ sys.stdout.write(values[0])
 '''
 
 
+def _run_ssh(host_alias: str, script: str):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", host_alias):
+        raise SmsClientError("Use a configured SSH host alias, without options or a username")
+    command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
+               "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR", "--", host_alias,
+               "python -c " + shlex.quote(script)]
+    try:
+        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        raise SmsClientError("SSH check unavailable; verify SSH key login to Termux first") from None
+    return result
+
+
 def import_sms_token(host_alias: str, destination: Path) -> None:
     """Import into a new mode-0600 file; refuse replacement of any existing file."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", host_alias):
         raise SmsClientError("Use a configured SSH host alias, without options or a username")
     if destination.exists() or destination.is_symlink():
         raise SmsClientError("Destination already exists; choose a new private token file")
-    command = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
-               "-o", "ConnectTimeout=10", "-o", "LogLevel=ERROR", "--", host_alias,
-               "python -c " + shlex.quote(_REMOTE_SCRIPT)]
-    try:
-        result = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                timeout=30, check=False)
-    except (OSError, subprocess.TimeoutExpired):
-        raise SmsClientError("SSH import unavailable; verify SSH key login to Termux first") from None
+    result = _run_ssh(host_alias, _REMOTE_SCRIPT)
     if result.returncode != 0 or not re.fullmatch(rb"[A-Za-z0-9_-]{1,256}", result.stdout):
         raise SmsClientError(
             "SSH import failed; verify key login and the phone's private SMS client configuration"
@@ -57,3 +65,71 @@ def import_sms_token(host_alias: str, destination: Path) -> None:
             stream.write(b"OPENROADCODE_SMS_TOKEN=" + result.stdout + b"\n")
     except OSError:
         raise SmsClientError("Cannot create a new private SMS token file") from None
+
+
+_PHONE_CHECK_SCRIPT = r'''
+import http.client, json, os, pathlib, re
+
+def private_text(path):
+    try:
+        if path.is_symlink() or path.stat().st_mode & 0o077:
+            return ''
+        return path.read_text()
+    except Exception:
+        return ''
+
+def env_token(text, key):
+    pattern = r"\s*(?:export\s+)?" + key + r"\s*=\s*['\"]?([A-Za-z0-9_\-]+)['\"]?\s*"
+    matches = [match.group(1) for line in text.splitlines()
+               if (match := re.fullmatch(pattern, line))]
+    return matches[0] if len(matches) == 1 else ''
+
+def probe(port, token):
+    if not token:
+        return 'no credential'
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
+    try:
+        connection.request('GET', '/sms/capabilities', headers={'Authorization': 'Bearer ' + token})
+        return connection.getresponse().status
+    except Exception:
+        return 'unavailable'
+    finally:
+        connection.close()
+
+text = private_text(pathlib.Path.home() / '.config/openroadcode/service-manager/env')
+external = env_token(text, 'OPENROADCODE_SMS_TOKEN')
+internal = env_token(text, 'OPENROADCODE_ANDROID_SMS_TOKEN')
+source = 'env override' if internal else 'provisioned file'
+if not internal:
+    root = pathlib.Path(os.environ.get('XDG_CONFIG_HOME') or pathlib.Path.home() / '.config')
+    internal = private_text(root / 'openroadcode/service-manager/android-sms-token').strip()
+if not internal:
+    source = 'missing'
+# Only bounded status values are emitted. No bodies, credentials or personal data.
+print(json.dumps({'proxy_http': probe(8769, external),
+                  'android_http': probe(8773, internal),
+                  'android_credential_source': source}))
+'''
+
+
+def check_phone_sms(host_alias: str) -> dict:
+    """Check both phone-side authentication hops without exporting credentials."""
+    result = _run_ssh(host_alias, _PHONE_CHECK_SCRIPT)
+    try:
+        if result.returncode != 0 or len(result.stdout) > 1024:
+            raise ValueError()
+        data = json.loads(result.stdout)
+        if not isinstance(data, dict) or set(data) != {
+            'proxy_http', 'android_http', 'android_credential_source'
+        }:
+            raise ValueError()
+        for key in ('proxy_http', 'android_http'):
+            value = data[key]
+            if not ((type(value) is int and 100 <= value <= 599)
+                    or value in ('no credential', 'unavailable')):
+                raise ValueError()
+        if data['android_credential_source'] not in ('env override', 'provisioned file', 'missing'):
+            raise ValueError()
+        return data
+    except (ValueError, TypeError, UnicodeError):
+        raise SmsClientError('Phone SMS check failed; SSH output was not a valid status report') from None

@@ -153,3 +153,41 @@ python -m unittest discover -s tests -p test_orc_sms.py -v
 These checks cover authentication on an alternate local port, proxy/redirect
 rejection, token-only import, private file permissions, and sanitized failures.
 They do not establish connectivity between your actual VM and phone.
+
+## Distinguish HTTP 401 on either authentication hop
+
+TCP reachability does not validate a credential. The Termux proxy returns 401
+both when it rejects the client token and when Android rejects the proxy's
+upstream token. Run this from the VM; the SSH alias remains `orc-phone`:
+
+```sh
+git switch feature/android-sms-bridge
+git pull --ff-only
+python -m techforge_messaging --check-phone-via-ssh orc-phone
+python -m techforge_messaging --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
+```
+
+The SSH check reads the phone's private SMS configuration and performs only
+`GET /sms/capabilities` to 127.0.0.1:8769 and 127.0.0.1:8773 on the phone.
+It prints bounded HTTP statuses, availability, and whether the Android credential
+came from the explicit env override or the provisioned file. Credentials remain
+on the phone; this operation does not import or replace the VM token.
+
+- Both phone checks return 200, but the VM tunnel check returns 401: confirm the
+  desktop/check uses the same tunnel port and token file. Import the current SMS
+  token into a **new** filename and use that file; existing files are preserved.
+- Direct Android check returns 401: the Android credential available to Termux
+  does not match the current app credential. Re-provision via Advanced mode's
+  **Provision SMS to Termux**. An `env override` takes precedence over the
+  provisioned file; provisioning alone cannot change an outdated override.
+- Direct Android returns 200 but the phone proxy returns 401: the running Service
+  Manager may have stale or different client/upstream configuration. The check
+  reads disk, not the running process environment. Restart the Termux Service
+  Manager to reload its intended configuration, then repeat both checks.
+- `unavailable` means no usable HTTP response; `no credential` means the private
+  configuration/file needed for that hop was not available. Neither is evidence
+  of an authentication failure.
+
+Do not share token files or their contents. Share only the diagnostic output.
+The check does not establish Contacts permission, SMS delivery, or the actual
+running process's environment. Device lifecycle validation remains required.
