@@ -210,3 +210,35 @@ git switch feature/android-sms-bridge
 python -m unittest discover -s tests -p test_phone_check.py -v
 python -m unittest discover -s tests -p test_setup.py -v
 ```
+
+## Guided phone setup replaces manual provisioning
+
+Update ORC Companion and the phone's Termux Service Manager feature branches,
+then use **Connection setup → Messages → Connect messaging** in Simple mode.
+Approve the SMS-specific browser page on the phone and return to Companion for
+verified completion. No provisioning token or Advanced mode is required. An
+existing connection can be repaired with the same button.
+
+A successful guided connection stores a private `sms-client-token` alongside
+`android-sms-token`. These approved settings supersede legacy env values. The
+updated SSH importer automatically selects this client token; diagnostics report
+`guided connection` and use the corresponding saved Android token. They still
+never print credentials. Runtime pairing and the VM's SSH tunnel remain separate.
+
+After the phone reports a verified connection, update TechForge on the VM. Using
+the actual phone alias `S26Ultra` and keeping the tunnel running:
+
+```sh
+git switch feature/android-sms-bridge
+git pull --ff-only
+python -m techforge_messaging --check-phone-via-ssh S26Ultra
+python -m techforge_messaging --import-token-from-ssh S26Ultra --config "$HOME/.config/techforge-messaging/phone-guided.env"
+python -m techforge_messaging --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env" --check-setup
+python -m techforge_messaging.desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env"
+```
+
+Choose a new filename if `phone-guided.env` exists; existing files are deliberately
+not overwritten. The importer transfers only the SMS client credential over SSH.
+The old manual provisioning instructions above apply only to legacy setups.
+Device testing of the guided flow, including browser cancellation and activity
+recreation, remains necessary. No SMS transmission is required.

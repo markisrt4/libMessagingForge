@@ -15,8 +15,18 @@ from .orc_sms import SmsClientError
 
 # Run on the phone; standalone so TechForge need not be installed in SSH's cwd.
 _REMOTE_SCRIPT = r'''
-import pathlib, re, sys
+import os, pathlib, re, sys
 try:
+    root = pathlib.Path(os.environ.get("XDG_CONFIG_HOME") or pathlib.Path.home() / ".config")
+    guided = root / "openroadcode/service-manager/sms-client-token"
+    if guided.exists():
+        if guided.is_symlink() or guided.stat().st_mode & 0o077:
+            raise ValueError()
+        value = guided.read_text().strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", value):
+            raise ValueError()
+        sys.stdout.write(value)
+        sys.exit(0)
     path = pathlib.Path.home() / '.config/openroadcode/service-manager/env'
     if path.stat().st_mode & 0o077:
         raise ValueError()
@@ -96,12 +106,17 @@ def probe(port, token):
     finally:
         connection.close()
 
-text = private_text(pathlib.Path.home() / '.config/openroadcode/service-manager/env')
+root = pathlib.Path(os.environ.get('XDG_CONFIG_HOME') or pathlib.Path.home() / '.config')
+text = private_text(root / 'openroadcode/service-manager/env')
 external = env_token(text, 'OPENROADCODE_SMS_TOKEN')
 internal = env_token(text, 'OPENROADCODE_ANDROID_SMS_TOKEN')
 source = 'env override' if internal else 'provisioned file'
-if not internal:
-    root = pathlib.Path(os.environ.get('XDG_CONFIG_HOME') or pathlib.Path.home() / '.config')
+guided = private_text(root / 'openroadcode/service-manager/sms-client-token').strip()
+if guided:
+    external = guided
+    internal = private_text(root / 'openroadcode/service-manager/android-sms-token').strip()
+    source = 'guided connection'
+elif not internal:
     internal = private_text(root / 'openroadcode/service-manager/android-sms-token').strip()
 if not internal:
     source = 'missing'
@@ -143,7 +158,7 @@ def check_phone_sms(host_alias: str) -> dict:
             if not ((type(value) is int and 100 <= value <= 599)
                     or value in ('no credential', 'unavailable')):
                 raise ValueError()
-        if data['android_credential_source'] not in ('env override', 'provisioned file', 'missing'):
+        if data['android_credential_source'] not in ('env override', 'provisioned file', 'guided connection', 'missing'):
             raise ValueError()
         return data
     except (ValueError, TypeError, UnicodeError):

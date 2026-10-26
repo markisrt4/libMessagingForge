@@ -132,3 +132,18 @@ class SshImportTests(unittest.TestCase):
             self.assertNotEqual(denied.returncode, 0)
             self.assertEqual(denied.stdout, b'')
             self.assertEqual(denied.stderr, b'')
+
+
+    def test_remote_import_prefers_guided_credential_without_legacy_env(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'openroadcode/service-manager/sms-client-token'
+            path.parent.mkdir(parents=True)
+            expected = b'guided-client-' + b'k' * 32
+            path.write_bytes(expected)
+            path.chmod(0o600)
+            env = dict(os.environ, HOME=directory, XDG_CONFIG_HOME=directory)
+            result = subprocess.run([sys.executable, '-c', _REMOTE_SCRIPT], capture_output=True, env=env)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, expected)
+            self.assertEqual(result.stderr, b'')

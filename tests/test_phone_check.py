@@ -14,7 +14,7 @@ from techforge_messaging.ssh_setup import _PHONE_CHECK_SCRIPT, check_phone_sms
 
 
 class PhoneCheckTests(unittest.TestCase):
-    def run_remote(self, override=False):
+    def run_remote(self, override=False, guided=False):
         output = StringIO()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -27,6 +27,10 @@ class PhoneCheckTests(unittest.TestCase):
             token = config / 'android-sms-token'
             token.write_text('synthetic-provisioned')
             token.chmod(0o600)
+            if guided:
+                client = config / 'sms-client-token'
+                client.write_text('guided-client-' + 'k' * 32)
+                client.chmod(0o600)
             proxy, android = Mock(), Mock()
             proxy.getresponse.return_value.status = 401
             android.getresponse.return_value.status = 200
@@ -39,8 +43,8 @@ class PhoneCheckTests(unittest.TestCase):
             self.assertEqual(proxy.request.call_args.args, ('GET', '/sms/capabilities'))
             proxy.getresponse.return_value.read.assert_not_called()
             android.getresponse.return_value.read.assert_not_called()
-            self.assertEqual(proxy.request.call_args.kwargs['headers']['Authorization'], 'Bearer synthetic-client')
-            expected = 'synthetic-override' if override else 'synthetic-provisioned'
+            self.assertEqual(proxy.request.call_args.kwargs['headers']['Authorization'], 'Bearer ' + ('guided-client-' + 'k' * 32 if guided else 'synthetic-client'))
+            expected = 'synthetic-override' if override and not guided else 'synthetic-provisioned'
             self.assertEqual(android.request.call_args.kwargs['headers']['Authorization'], 'Bearer ' + expected)
             proxy.close.assert_called_once()
             android.close.assert_called_once()
@@ -99,3 +103,7 @@ class PhoneCheckTests(unittest.TestCase):
                    return_value=subprocess.CompletedProcess([], 0, report + report, b'')):
             with self.assertRaises(SmsClientError):
                 check_phone_sms('orc-phone')
+
+
+    def test_guided_connection_wins_over_stale_env_override(self):
+        self.assertEqual(self.run_remote(override=True, guided=True)['android_credential_source'], 'guided connection')
