@@ -60,16 +60,96 @@ that SMS routes exist. A 404 means the route was not found; a 503 means the prox
 is unavailable or disabled. No response body is printed and redirects are not
 followed on this unauthenticated probe.
 
-## Remaining VM support work
+## Connect through an existing SSH login
 
-VM SMS needs an explicitly approved secure path to the phone's Termux SMS proxy,
-plus the separate SMS client credential. An authenticated tunnel could preserve
-the existing loopback listeners; using runtime pairing for SMS instead would
-require a defined reverse transport and explicit SMS grants. Neither is wired
-by the current pairing flow. Agree on that connection design before changing
-listeners, authentication, installers, or public APIs.
+Use an SSH host alias named `orc-phone` below, or substitute your existing alias.
+The alias must select the phone's Termux user, address, SSH port (normally 8022),
+and key. If you normally type a full SSH command, add its settings as a `Host`
+entry in `~/.ssh/config`, for example:
 
-Once that path exists, device validation must cover Contacts permission denied
-and granted, conversations, opening history, drafts, and phone disconnection.
-No real SMS transmission is needed for those checks. Build success and mocked
-tests do not establish end-to-end connectivity between the user's VM and phone.
+```sshconfig
+Host orc-phone
+    HostName YOUR_PHONE_ADDRESS
+    User YOUR_TERMUX_USER
+    Port 8022
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+Use your actual existing values and key path. Verify the host fingerprint with
+the phone on the first connection; do not disable host-key checking. The importer
+requires working key authentication (`BatchMode=yes`). If your existing login
+uses a password, first authorize an SSH key with the normal `ssh-copy-id` flow;
+never place the password in these commands. The phone must already have its
+working Termux SMS setup: SMS explicitly enabled, a distinct SMS client token in
+its private Service Manager env file, and the Android credential provisioned.
+
+From the TechForge repository on the VM, verify key login and import **only** the
+SMS client credential into a new private file:
+
+```sh
+git switch feature/android-sms-bridge
+git pull --ff-only
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes orc-phone true
+python -m techforge_messaging --import-token-from-ssh orc-phone --config "$HOME/.config/techforge-messaging/phone.env"
+```
+
+The importer reads the phone's SMS client token over SSH and writes a mode-0600
+file, without printing the value. It refuses to overwrite an existing file.
+It does not copy Android, pairing, admin, or provisioning credentials. SSH banner
+output or an invalid/missing phone token causes failure without creating a file.
+Do not copy the whole Service Manager env file or paste token values into chat.
+For rotation, import to a new filename and select that file with `--config`.
+
+In a VM terminal, start this foreground tunnel and keep the terminal open:
+
+```sh
+git switch feature/android-sms-bridge
+ssh -N -T -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:18769:127.0.0.1:8769 orc-phone
+```
+
+The SSH client owns `127.0.0.1:18769` on the VM; its destination is the phone's
+`127.0.0.1:8769`. The VM's existing Service Manager continues using 8769. The
+Android SMS gateway remains at 127.0.0.1:8773 on the phone. Stop the tunnel with
+Ctrl+C. The app never starts SSH automatically or restarts an uncertain SMS send.
+`ExitOnForwardFailure` catches a local port conflict; it does not prove the
+phone's proxy is reachable. Run the capability check to establish that.
+
+In another terminal, verify the socket binding and authenticated capabilities:
+
+```sh
+git switch feature/android-sms-bridge
+ss -ltn 'sport = :18769'
+python -m techforge_messaging --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
+```
+
+The listening address must be `127.0.0.1:18769`, never `0.0.0.0` or a LAN address.
+Do not enable SSH's `-g` option or change the SMS listeners to a network address.
+If 18769 is occupied, choose a free local port and use it consistently in both
+`-L` and `--port`. The app accepts only numeric 127.0.0.1 endpoints, ignores HTTP
+proxy environment settings for SMS, and refuses redirects so bearer credentials
+cannot follow an endpoint redirect.
+
+Once the capability check succeeds, open the desktop client:
+
+```sh
+git switch feature/android-sms-bridge
+python -m techforge_messaging.desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone.env"
+```
+
+Verify Contacts permission denied and granted, conversations, opening history,
+drafts, and phone disconnection. No real SMS transmission is needed. If the tunnel
+closes, the app reports the proxy unavailable; reconnect it and use Refresh.
+Never retry a real send automatically after connection loss.
+
+Focused automated checks (synthetic data and a loopback HTTP server):
+
+```sh
+git switch feature/android-sms-bridge
+python -m unittest discover -s tests -p test_tunnel.py -v
+python -m unittest discover -s tests -p test_setup.py -v
+python -m unittest discover -s tests -p test_orc_sms.py -v
+```
+
+These checks cover authentication on an alternate local port, proxy/redirect
+rejection, token-only import, private file permissions, and sanitized failures.
+They do not establish connectivity between your actual VM and phone.

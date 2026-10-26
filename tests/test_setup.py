@@ -11,6 +11,25 @@ from techforge_messaging.orc_sms import OrcSmsClient, SmsClientError, token_from
 
 
 class SetupTests(unittest.TestCase):
+    def test_custom_port_and_config_reach_setup_check(self):
+        with patch("sys.argv", ["techforge_messaging", "--check-setup", "--port", "18769",
+                                "--config", "phone.env"]), patch(
+            "techforge_messaging.__main__.check_setup", return_value=1
+        ) as check:
+            self.assertEqual(main(), 1)
+            check.assert_called_once_with(18769, Path("phone.env"))
+
+    def test_import_option_does_not_fetch_sms(self):
+        with patch("sys.argv", ["techforge_messaging", "--import-token-from-ssh", "orc-phone",
+                                "--config", "phone.env"]), patch(
+            "techforge_messaging.ssh_setup.import_sms_token"
+        ) as importer, patch("techforge_messaging.__main__.OrcSmsClient") as client, patch(
+            "sys.stdout", StringIO()
+        ):
+            self.assertEqual(main(), 0)
+            importer.assert_called_once_with("orc-phone", Path("phone.env"))
+            client.assert_not_called()
+
     def test_missing_configuration_explains_pairing_limit(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(SmsClientError) as result:
@@ -88,7 +107,7 @@ class SetupTests(unittest.TestCase):
             "techforge_messaging.__main__.check_setup", return_value=1
         ) as check:
             self.assertEqual(main(), 1)
-            check.assert_called_once()
+            check.assert_called_once_with(8769, None)
         with patch("sys.argv", ["techforge_messaging", "--check-setup", "--thread-id", "1"]), patch(
             "sys.stderr", StringIO()
         ), self.assertRaises(SystemExit):

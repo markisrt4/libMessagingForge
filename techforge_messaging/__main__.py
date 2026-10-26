@@ -4,19 +4,20 @@ from __future__ import annotations
 import argparse
 from http.client import HTTPConnection, HTTPException
 
-from .orc_sms import OrcSmsClient, SmsClientError, token_from_service_manager_env
+from .orc_sms import OrcSmsClient, SmsClientError, add_connection_arguments, token_from_service_manager_env
 
 
-def check_setup() -> int:
+def check_setup(port=8769, config_path=None) -> int:
     """Probe capabilities only; never fetch contacts, conversations, or messages."""
-    print("SMS endpoint: http://127.0.0.1:8769 (local machine only)")
+    endpoint = f"http://127.0.0.1:{port}"
+    print(f"SMS endpoint: {endpoint} (local machine only)")
     try:
-        token = token_from_service_manager_env()
+        token = token_from_service_manager_env(config_path)
     except SmsClientError as exc:
         print("SMS configuration:", exc)
         # A missing credential should not prevent a safe listener check. Do not
         # send pairing/admin credentials or follow redirects to another host.
-        connection = HTTPConnection("127.0.0.1", 8769, timeout=3)
+        connection = HTTPConnection("127.0.0.1", port, timeout=3)
         try:
             connection.request("GET", "/sms/capabilities")
             status = connection.getresponse().status
@@ -34,7 +35,7 @@ def check_setup() -> int:
             connection.close()
         return 1
     try:
-        flags = OrcSmsClient(token).capabilities()
+        flags = OrcSmsClient(token, endpoint).capabilities()
     except (SmsClientError, ValueError) as exc:
         print("SMS capabilities check failed:", exc)
         return 1
@@ -47,16 +48,30 @@ def check_setup() -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check ORC SMS connectivity without displaying SMS content")
+    add_connection_arguments(parser)
+    parser.add_argument("--import-token-from-ssh", metavar="HOST_ALIAS",
+                        help="Import only the phone's SMS token via a configured SSH host alias")
     parser.add_argument("--thread-id", type=int, help="Also verify access to a specific thread")
     parser.add_argument("--check-setup", action="store_true",
                         help="Check local configuration and SMS capabilities without personal data")
     args = parser.parse_args()
+    if args.import_token_from_ssh:
+        if args.check_setup or args.thread_id is not None or args.config is None:
+            parser.error("--import-token-from-ssh requires --config and cannot be combined with checks")
+        from .ssh_setup import import_sms_token
+        try:
+            import_sms_token(args.import_token_from_ssh, args.config)
+        except SmsClientError as exc:
+            print("SMS credential import failed:", exc)
+            return 1
+        print("SMS client credential saved privately. No SMS was requested or sent.")
+        return 0
     if args.check_setup:
         if args.thread_id is not None:
             parser.error("--check-setup cannot be combined with --thread-id")
-        return check_setup()
+        return check_setup(args.port, args.config)
     try:
-        client = OrcSmsClient(token_from_service_manager_env())
+        client = OrcSmsClient(token_from_service_manager_env(args.config), f"http://127.0.0.1:{args.port}")
         conversations = client.conversations()
         print("SMS proxy: connected")
         print("Conversations returned:", len(conversations))

@@ -43,8 +43,8 @@ python3 -m techforge_messaging.desktop
 For Termux X11, install a Python build with Tkinter support and start an X11
 session before launching. The default ORC proxy is loopback-only from the
 client's perspective; running the viewer on a different Linux machine requires
-a separately designed authenticated tunnel, **not** changing the proxy to an
-unprotected LAN endpoint.
+the [SSH tunnel setup](docs/linux-vm-sms.md#connect-through-an-existing-ssh-login).
+Both SMS services retain their loopback endpoints.
 
 For headless smoke testing, continue using `python -m techforge_messaging`.
 The new contact picker still needs manual verification on Termux X11.
@@ -66,9 +66,10 @@ python -m techforge_messaging --check-setup
 ```
 
 The command checks the local SMS configuration and requests only
-`GET /sms/capabilities` at `127.0.0.1:8769`. It returns 1 when authenticated SMS
+`GET /sms/capabilities` at `127.0.0.1:8769` by default. Use `--port` and
+`--config` for a local SSH tunnel and a private SMS token file. It returns 1 when authenticated SMS
 support cannot be verified, including when configuration is missing. It never
-prints credentials or response bodies. See [Linux VM SMS limitations and checks](docs/linux-vm-sms.md).
+prints credentials or response bodies. See [Linux VM SMS tunnel setup and checks](docs/linux-vm-sms.md).
 
 ## Searchable recipient picker
 

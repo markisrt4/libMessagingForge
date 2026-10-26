@@ -6,6 +6,7 @@ No SMS content or credentials are logged.
 from __future__ import annotations
 
 from datetime import datetime
+import argparse
 import queue
 import re
 import uuid
@@ -15,7 +16,7 @@ from tkinter import ttk, messagebox
 
 from .recipients import recipient_choices, search_recipients, valid_recipient
 
-from .orc_sms import OrcSmsClient, SmsClientError, token_from_service_manager_env
+from .orc_sms import OrcSmsClient, SmsClientError, add_connection_arguments, token_from_service_manager_env
 
 BG = "#141b25"
 PANEL = "#1c2735"
@@ -525,8 +526,11 @@ class MessagingWindow:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="TechForge SMS desktop client")
+    add_connection_arguments(parser)
+    args = parser.parse_args()
     try:
-        client = OrcSmsClient(token_from_service_manager_env())
+        client = OrcSmsClient(token_from_service_manager_env(args.config), f"http://127.0.0.1:{args.port}")
     except (SmsClientError, ValueError) as exc:
         print(f"Unable to start TechForge Messaging: {exc}")
         return 1

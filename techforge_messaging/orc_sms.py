@@ -10,7 +10,34 @@ from pathlib import Path
 import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def urlopen(request, timeout):
+    """Loopback credentials must never pass through environment proxies or redirects."""
+    return build_opener(ProxyHandler({}), _NoRedirect()).open(request, timeout=timeout)
+
+
+def sms_port(value: str) -> int:
+    try:
+        port = int(value)
+    except ValueError:
+        raise ValueError("SMS port must be 1..65535") from None
+    if not 1 <= port <= 65535:
+        raise ValueError("SMS port must be 1..65535")
+    return port
+
+
+def add_connection_arguments(parser):
+    parser.add_argument("--port", type=sms_port, default=8769,
+                        help="Loopback SMS proxy/tunnel port (default: 8769)")
+    parser.add_argument("--config", type=Path,
+                        help="Private env-format SMS token file (default: local Termux config)")
 
 
 class SmsClientError(RuntimeError):
@@ -27,8 +54,8 @@ def token_from_service_manager_env(path: Path | None = None) -> str:
     except FileNotFoundError:
         raise SmsClientError(
             "Local SMS configuration is missing. Runtime pairing does not grant "
-            "SMS access. This client currently requires the Termux SMS proxy on "
-            "127.0.0.1:8769; the Linux Service Manager has no SMS routes. "
+            "SMS access. This client requires a local Termux SMS proxy or an "
+            "SSH tunnel to it; the Linux Service Manager has no SMS routes. "
             "Run python -m techforge_messaging --check-setup for a read-only check."
         ) from None
     except (OSError, UnicodeError) as exc:
@@ -52,8 +79,10 @@ class OrcSmsClient:
     def __init__(self, token: str, base_url: str = "http://127.0.0.1:8769"):
         if not token or any(ch.isspace() for ch in token):
             raise ValueError("Invalid SMS client token")
-        if base_url != "http://127.0.0.1:8769":
-            raise ValueError("Only the local ORC Service Manager is supported")
+        match = re.fullmatch(r"http://127\.0\.0\.1:([0-9]+)", base_url)
+        if not match:
+            raise ValueError("Only a numeric 127.0.0.1 SMS proxy/tunnel endpoint is supported")
+        sms_port(match.group(1))
         self._token = token
         self._base_url = base_url
 
