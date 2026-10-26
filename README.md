@@ -49,6 +49,27 @@ unprotected LAN endpoint.
 For headless smoke testing, continue using `python -m techforge_messaging`.
 The new contact picker still needs manual verification on Termux X11.
 
+### Linux VM pairing and SMS
+
+Pairing ORC Companion on the phone to a Linux VM authorizes the phone to control
+that VM's runtime. It does not connect TechForge on the VM to the phone's SMS
+gateway or grant SMS access. The current Linux Service Manager does not implement
+the SMS routes. Installing it or copying its administrator/pairing credential
+into TechForge's configuration does not enable SMS.
+
+For a read-only setup check that does not fetch contacts or messages:
+
+```sh
+git switch feature/android-sms-bridge
+git pull --ff-only
+python -m techforge_messaging --check-setup
+```
+
+The command checks the local SMS configuration and requests only
+`GET /sms/capabilities` at `127.0.0.1:8769`. It returns 1 when authenticated SMS
+support cannot be verified, including when configuration is missing. It never
+prints credentials or response bodies. See [Linux VM SMS limitations and checks](docs/linux-vm-sms.md).
+
 ## Searchable recipient picker
 
 **New Message** opens a resizable contact list sized to the current display and

@@ -6,7 +6,6 @@ ORC SMS client token. Never log or print response bodies by default.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import re
 from urllib.error import HTTPError, URLError
@@ -25,7 +24,14 @@ def token_from_service_manager_env(path: Path | None = None) -> str:
         if path.stat().st_mode & 0o077:
             raise SmsClientError("SMS configuration permissions are too broad")
         lines = path.read_text().splitlines()
-    except OSError as exc:
+    except FileNotFoundError:
+        raise SmsClientError(
+            "Local SMS configuration is missing. Runtime pairing does not grant "
+            "SMS access. This client currently requires the Termux SMS proxy on "
+            "127.0.0.1:8769; the Linux Service Manager has no SMS routes. "
+            "Run python -m techforge_messaging --check-setup for a read-only check."
+        ) from None
+    except (OSError, UnicodeError) as exc:
         raise SmsClientError("Cannot read private SMS configuration") from exc
     values = []
     for line in lines:
@@ -82,6 +88,14 @@ class OrcSmsClient:
         if not 1 <= limit <= 200:
             raise ValueError("limit must be 1..200")
         return self._get("/sms/conversations", limit=limit)
+
+    def capabilities(self) -> dict[str, bool]:
+        """Check SMS support and permission flags without fetching personal data."""
+        result = self._request_object("/sms/capabilities")
+        keys = ("read_sms_granted", "send_sms_granted", "send_supported")
+        if not all(isinstance(result.get(key), bool) for key in keys):
+            raise SmsClientError("Invalid SMS capabilities response")
+        return {key: result[key] for key in keys}
 
     def contacts(self, limit: int = 200) -> list[dict]:
         if not 1 <= limit <= 200:
