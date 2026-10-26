@@ -106,7 +106,7 @@ if not internal:
 if not internal:
     source = 'missing'
 # Only bounded status values are emitted. No bodies, credentials or personal data.
-print(json.dumps({'proxy_http': probe(8769, external),
+print('ORC_SMS_STATUS_V1:' + json.dumps({'proxy_http': probe(8769, external),
                   'android_http': probe(8773, internal),
                   'android_credential_source': source}))
 '''
@@ -115,10 +115,25 @@ print(json.dumps({'proxy_http': probe(8769, external),
 def check_phone_sms(host_alias: str) -> dict:
     """Check both phone-side authentication hops without exporting credentials."""
     result = _run_ssh(host_alias, _PHONE_CHECK_SCRIPT)
+    if result.returncode == 255:
+        raise SmsClientError(
+            'SSH connection or key authentication failed (exit 255). '
+            'Verify: ssh -o BatchMode=yes -o StrictHostKeyChecking=yes HOST_ALIAS true'
+        ) from None
+    if result.returncode != 0:
+        raise SmsClientError(
+            f'Phone-side Python command failed (exit {result.returncode}). '
+            'Verify Python is available in a noninteractive SSH session. '
+            'Captured output was withheld.'
+        ) from None
     try:
-        if result.returncode != 0 or len(result.stdout) > 1024:
+        if len(result.stdout) > 64 * 1024:
             raise ValueError()
-        data = json.loads(result.stdout)
+        prefix = b'ORC_SMS_STATUS_V1:'
+        reports = [line[len(prefix):] for line in result.stdout.splitlines() if line.startswith(prefix)]
+        if len(reports) != 1 or len(reports[0]) > 1024:
+            raise ValueError()
+        data = json.loads(reports[0])
         if not isinstance(data, dict) or set(data) != {
             'proxy_http', 'android_http', 'android_credential_source'
         }:
@@ -132,4 +147,7 @@ def check_phone_sms(host_alias: str) -> dict:
             raise ValueError()
         return data
     except (ValueError, TypeError, UnicodeError):
-        raise SmsClientError('Phone SMS check failed; SSH output was not a valid status report') from None
+        raise SmsClientError(
+            'SSH command completed, but no single valid SMS status report was found. '
+            'Captured output was withheld.'
+        ) from None

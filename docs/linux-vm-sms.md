@@ -191,3 +191,22 @@ on the phone; this operation does not import or replace the VM token.
 Do not share token files or their contents. Share only the diagnostic output.
 The check does not establish Contacts permission, SMS delivery, or the actual
 running process's environment. Device lifecycle validation remains required.
+
+### When the SSH diagnostic itself fails
+
+The phone checker now frames its status report separately from login-shell
+output. Login banners are ignored rather than printed. SSH exit 255 is reported
+as a connection/key-authentication failure; other nonzero exits identify a failed
+phone-side Python command. A successful SSH exit without one valid framed report
+is a separate error. Captured stdout/stderr are withheld in every failure case.
+Update TechForge and repeat `--check-phone-via-ssh orc-phone`; share only its
+sanitized output. Failure of this diagnostic does not identify which SMS
+credential caused a separate HTTP 401.
+
+Regression checks for framing, banners, duplicate reports and sanitized failures:
+
+```sh
+git switch feature/android-sms-bridge
+python -m unittest discover -s tests -p test_phone_check.py -v
+python -m unittest discover -s tests -p test_setup.py -v
+```

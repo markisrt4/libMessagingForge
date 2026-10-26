@@ -45,7 +45,7 @@ class PhoneCheckTests(unittest.TestCase):
             proxy.close.assert_called_once()
             android.close.assert_called_once()
         self.assertNotIn('synthetic', output.getvalue())
-        return json.loads(output.getvalue())
+        return json.loads(output.getvalue().removeprefix("ORC_SMS_STATUS_V1:"))
 
     def test_reports_hops_separately_without_exporting_credentials(self):
         self.assertEqual(self.run_remote(), {'proxy_http': 401, 'android_http': 200,
@@ -56,7 +56,7 @@ class PhoneCheckTests(unittest.TestCase):
 
     def test_report_validation_does_not_echo_untrusted_ssh_output(self):
         for output in [b'private-token', b'{"proxy_http":"private-token"}',
-                       b'{"proxy_http":true,"android_http":200,"android_credential_source":"missing"}']:
+                       b'ORC_SMS_STATUS_V1:{"proxy_http":true,"android_http":200,"android_credential_source":"missing"}']:
             with patch('techforge_messaging.ssh_setup.subprocess.run',
                        return_value=subprocess.CompletedProcess([], 0, output, b'private-error')):
                 with self.assertRaises(SmsClientError) as result:
@@ -73,3 +73,29 @@ class PhoneCheckTests(unittest.TestCase):
             client.assert_not_called()
         self.assertIn('phone config): 200', output.getvalue())
         self.assertIn('available to Termux): 401', output.getvalue())
+
+
+    def test_login_banner_is_ignored_without_echoing_it(self):
+        report = {'proxy_http': 401, 'android_http': 200, 'android_credential_source': 'provisioned file'}
+        encoded = b'private login banner\nORC_SMS_STATUS_V1:' + json.dumps(report).encode() + b'\n'
+        with patch('techforge_messaging.ssh_setup.subprocess.run',
+                   return_value=subprocess.CompletedProcess([], 0, encoded, b'private-stderr')):
+            self.assertEqual(check_phone_sms('orc-phone'), report)
+
+    def test_connection_and_remote_command_failures_are_distinct_and_sanitized(self):
+        for code, expected in [(255, 'SSH connection or key authentication failed'),
+                               (127, 'Phone-side Python command failed'),
+                               (1, 'Phone-side Python command failed')]:
+            with self.subTest(code=code), patch('techforge_messaging.ssh_setup.subprocess.run',
+                   return_value=subprocess.CompletedProcess([], code, b'private-token', b'private-stderr')):
+                with self.assertRaises(SmsClientError) as result:
+                    check_phone_sms('orc-phone')
+                self.assertIn(expected, str(result.exception))
+                self.assertNotIn('private', str(result.exception))
+
+    def test_duplicate_reports_are_rejected(self):
+        report = b'ORC_SMS_STATUS_V1:{"proxy_http":200,"android_http":200,"android_credential_source":"missing"}\n'
+        with patch('techforge_messaging.ssh_setup.subprocess.run',
+                   return_value=subprocess.CompletedProcess([], 0, report + report, b'')):
+            with self.assertRaises(SmsClientError):
+                check_phone_sms('orc-phone')
