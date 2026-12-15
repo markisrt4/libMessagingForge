@@ -5,7 +5,7 @@ import tkinter as tk
 import unittest
 from unittest.mock import Mock
 
-from messagingforge.desktop import MessagingWindow, RecipientPicker
+from messagingforge_apps.desktop import MessagingWindow, RecipientPicker
 
 
 class RecipientPickerTests(unittest.TestCase):

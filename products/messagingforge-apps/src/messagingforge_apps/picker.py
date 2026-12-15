@@ -6,7 +6,13 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any, Callable
 
-from .recipients import Recipient, recipient_choices, search_recipients, valid_recipient
+from messagingforge.recipients import (
+    Recipient,
+    recipient_choices,
+    search_recipients,
+    valid_recipient,
+)
+
 from .theme import CARD, MUTED, PANEL, TEXT
 
 

@@ -6,12 +6,13 @@ import argparse
 from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
-from .orc_sms import (
+from messagingforge.orc_sms import (
     OrcSmsClient,
     SmsClientError,
-    add_connection_arguments,
     token_from_service_manager_env,
 )
+
+from .options import add_connection_arguments
 
 
 def check_setup(port: int = 8769, config_path: Path | None = None) -> int:
@@ -85,7 +86,7 @@ def main() -> int:
     if args.check_phone_via_ssh:
         if args.import_token_from_ssh or args.check_setup or args.thread_id is not None:
             parser.error("--check-phone-via-ssh cannot be combined with other checks or import")
-        from .ssh_setup import check_phone_sms
+        from messagingforge.ssh_setup import check_phone_sms
 
         try:
             report = check_phone_sms(args.check_phone_via_ssh)
@@ -102,7 +103,7 @@ def main() -> int:
             parser.error(
                 "--import-token-from-ssh requires --config and cannot be combined with checks"
             )
-        from .ssh_setup import import_sms_token
+        from messagingforge.ssh_setup import import_sms_token
 
         try:
             import_sms_token(args.import_token_from_ssh, args.config)

@@ -6,7 +6,6 @@ ORC SMS client token. Never log or print response bodies by default.
 
 from __future__ import annotations
 
-import argparse
 import json
 import re
 from pathlib import Path
@@ -46,20 +45,6 @@ def sms_port(value: str) -> int:
     return port
 
 
-def add_connection_arguments(parser: argparse.ArgumentParser) -> None:
-    """! @brief Register shared bridge connection options.
-    @param parser Command line argument parser.
-    """
-    parser.add_argument(
-        "--port", type=sms_port, default=8769, help="Loopback SMS proxy/tunnel port (default: 8769)"
-    )
-    parser.add_argument(
-        "--config",
-        type=Path,
-        help="Private env-format SMS token file (default: local Termux config)",
-    )
-
-
 class SmsClientError(RuntimeError):
     """! @brief Sanitized SMS client error (no response bodies or credentials)."""
 
@@ -79,7 +64,7 @@ def token_from_service_manager_env(path: Path | None = None) -> str:
             "Local SMS configuration is missing. Runtime pairing does not grant "
             "SMS access. This client requires a local Termux SMS proxy or an "
             "SSH tunnel to it; the Linux Service Manager has no SMS routes. "
-            "Run python -m messagingforge --check-setup for a read-only check."
+            "Run messagingforge --check-setup for a read-only check."
         ) from None
     except (OSError, UnicodeError) as exc:
         raise SmsClientError("Cannot read private SMS configuration") from exc

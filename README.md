@@ -1,7 +1,7 @@
 # libMessagingForge
 
 A Python library for representing messages and integrating SMS with OpenRoadCode.
-The included Linux desktop client reads conversations and contacts through the
+The optional Linux desktop client reads conversations and contacts through the
 ORC Service Manager, keeps drafts in memory and asks before submitting an SMS.
 
 ## Install from a checkout
@@ -14,6 +14,13 @@ For the desktop client, install Tk for your interpreter (Debian package
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install -e .
+```
+
+This installs only the library in `src/messagingforge/`. To add the CLI and
+desktop client to the same environment, install the applications separately.
+
+```sh
+python -m pip install -e products/messagingforge-apps
 messagingforge --help
 ```
 
@@ -38,8 +45,9 @@ for transport semantics and the separate ORC client API.
 
 ## Upgrading from techforge-messaging
 
-Install the new distribution and replace `techforge_messaging` imports and
-module invocations with `messagingforge`. The old Python namespace is no longer
+Install the new distribution and replace `techforge_messaging` imports with
+`messagingforge`. After installing the apps, use `messagingforge` and
+`messagingforge-desktop` in place of the previous Python module commands. The old Python namespace is no longer
 provided. Existing private token files can stay in place. Pass their paths via
 `--config` as before. No credentials are migrated automatically.
 
@@ -51,7 +59,7 @@ The [Android Bridge discovery notes](docs/android-bridge-discovery.md) and
 
 ## Desktop SMS client
 
-The first desktop interface is implemented in `messagingforge.desktop` using
+The first desktop interface is implemented in `messagingforge_apps.desktop` using
 Python's standard Tkinter GUI. It shows up to 200 conversations, and up to 200
 messages in the selected thread. The viewer uses the independently authenticated
 local ORC SMS proxy at `127.0.0.1:8769`. Sending requires the separate Send SMS
@@ -71,7 +79,7 @@ client's perspective; running the viewer on a different Linux machine requires
 the [SSH tunnel setup](docs/linux-vm-sms.md#connect-through-an-existing-ssh-login).
 Both SMS services retain their loopback endpoints.
 
-For headless smoke testing, continue using `python -m messagingforge`.
+For headless smoke testing, continue using `messagingforge`.
 The new contact picker still needs manual verification on Termux X11.
 
 ### Linux VM pairing and SMS
@@ -85,7 +93,7 @@ into MessagingForge's configuration does not enable SMS.
 For a read-only setup check that does not fetch contacts or messages:
 
 ```sh
-python -m messagingforge --check-setup
+messagingforge --check-setup
 ```
 
 The command checks the local SMS configuration and requests only
@@ -120,7 +128,7 @@ From this repository, run tests with an active X11 display:
 
 ```sh
 python -m unittest discover -s tests -v
-python -m messagingforge.desktop
+messagingforge-desktop
 ```
 
 Picker GUI tests skip explicitly when no display is available; pure recipient

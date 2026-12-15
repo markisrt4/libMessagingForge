@@ -9,7 +9,8 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from messagingforge.__main__ import main
+from messagingforge_apps.__main__ import main
+
 from messagingforge.orc_sms import SmsClientError
 from messagingforge.ssh_setup import _PHONE_CHECK_SCRIPT, check_phone_sms
 
@@ -101,7 +102,7 @@ class PhoneCheckTests(unittest.TestCase):
         with (
             patch("sys.argv", ["messagingforge", "--check-phone-via-ssh", "orc-phone"]),
             patch("messagingforge.ssh_setup.check_phone_sms", return_value=report),
-            patch("messagingforge.__main__.OrcSmsClient") as client,
+            patch("messagingforge_apps.__main__.OrcSmsClient") as client,
             redirect_stdout(output),
         ):
             self.assertEqual(main(), 1)

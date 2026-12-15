@@ -7,7 +7,8 @@ from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
-from messagingforge.__main__ import check_setup, main
+from messagingforge_apps.__main__ import check_setup, main
+
 from messagingforge.orc_sms import OrcSmsClient, SmsClientError, token_from_service_manager_env
 
 
@@ -18,7 +19,7 @@ class SetupTests(unittest.TestCase):
                 "sys.argv",
                 ["messagingforge", "--check-setup", "--port", "18769", "--config", "phone.env"],
             ),
-            patch("messagingforge.__main__.check_setup", return_value=1) as check,
+            patch("messagingforge_apps.__main__.check_setup", return_value=1) as check,
         ):
             self.assertEqual(main(), 1)
             check.assert_called_once_with(18769, Path("phone.env"))
@@ -30,7 +31,7 @@ class SetupTests(unittest.TestCase):
                 ["messagingforge", "--import-token-from-ssh", "orc-phone", "--config", "phone.env"],
             ),
             patch("messagingforge.ssh_setup.import_sms_token") as importer,
-            patch("messagingforge.__main__.OrcSmsClient") as client,
+            patch("messagingforge_apps.__main__.OrcSmsClient") as client,
             patch("sys.stdout", StringIO()),
         ):
             self.assertEqual(main(), 0)
@@ -59,7 +60,7 @@ class SetupTests(unittest.TestCase):
         output = StringIO()
         with (
             patch(
-                "messagingforge.__main__.token_from_service_manager_env",
+                "messagingforge_apps.__main__.token_from_service_manager_env",
                 return_value="private-token",
             ),
             patch("messagingforge.orc_sms.urlopen") as opener,
@@ -91,10 +92,10 @@ class SetupTests(unittest.TestCase):
                 output = StringIO()
                 with (
                     patch(
-                        "messagingforge.__main__.token_from_service_manager_env",
+                        "messagingforge_apps.__main__.token_from_service_manager_env",
                         side_effect=SmsClientError("Missing configuration"),
                     ),
-                    patch("messagingforge.__main__.HTTPConnection") as factory,
+                    patch("messagingforge_apps.__main__.HTTPConnection") as factory,
                     redirect_stdout(output),
                 ):
                     connection = factory.return_value
@@ -109,10 +110,10 @@ class SetupTests(unittest.TestCase):
         output = StringIO()
         with (
             patch(
-                "messagingforge.__main__.token_from_service_manager_env",
+                "messagingforge_apps.__main__.token_from_service_manager_env",
                 side_effect=SmsClientError("Missing configuration"),
             ),
-            patch("messagingforge.__main__.HTTPConnection") as factory,
+            patch("messagingforge_apps.__main__.HTTPConnection") as factory,
             redirect_stdout(output),
         ):
             factory.return_value.request.side_effect = OSError("private detail")
@@ -134,7 +135,7 @@ class SetupTests(unittest.TestCase):
     def test_setup_option_cannot_request_messages(self):
         with (
             patch("sys.argv", ["messagingforge", "--check-setup"]),
-            patch("messagingforge.__main__.check_setup", return_value=1) as check,
+            patch("messagingforge_apps.__main__.check_setup", return_value=1) as check,
         ):
             self.assertEqual(main(), 1)
             check.assert_called_once_with(8769, None)

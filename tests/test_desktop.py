@@ -3,7 +3,7 @@
 import unittest
 
 try:
-    from messagingforge.desktop import conversation_label, format_timestamp
+    from messagingforge_apps.desktop import conversation_label, format_timestamp
 except ImportError:
     conversation_label = None
     format_timestamp = None

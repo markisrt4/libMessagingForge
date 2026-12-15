@@ -15,13 +15,14 @@ import uuid
 from tkinter import messagebox, ttk
 from typing import Any, Callable
 
-from .layout import build_layout
-from .orc_sms import (
+from messagingforge.orc_sms import (
     OrcSmsClient,
     SmsClientError,
-    add_connection_arguments,
     token_from_service_manager_env,
 )
+
+from .layout import build_layout
+from .options import add_connection_arguments
 from .picker import RecipientPicker
 from .presentation import conversation_label as conversation_label
 from .presentation import format_timestamp as format_timestamp

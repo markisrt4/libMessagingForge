@@ -39,7 +39,7 @@ Pointing the existing proxy at a LAN address is not supported.
 From the MessagingForge repository:
 
 ```sh
-python -m messagingforge --check-setup
+messagingforge --check-setup
 systemctl is-active openroadcode-service-manager
 ```
 
@@ -88,7 +88,7 @@ SMS client credential into a new private file:
 
 ```sh
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes orc-phone true
-python -m messagingforge --import-token-from-ssh orc-phone --config "$HOME/.config/techforge-messaging/phone.env"
+messagingforge --import-token-from-ssh orc-phone --config "$HOME/.config/techforge-messaging/phone.env"
 ```
 
 The importer reads the phone's SMS client token over SSH and writes a mode-0600
@@ -115,7 +115,7 @@ In another terminal, verify the socket binding and authenticated capabilities:
 
 ```sh
 ss -ltn 'sport = :18769'
-python -m messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
+messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
 ```
 
 The listening address must be `127.0.0.1:18769`, never `0.0.0.0` or a LAN address.
@@ -128,7 +128,7 @@ cannot follow an endpoint redirect.
 Once the capability check succeeds, open the desktop client:
 
 ```sh
-python -m messagingforge.desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone.env"
+messagingforge-desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone.env"
 ```
 
 Verify Contacts permission denied and granted, conversations, opening history,
@@ -155,8 +155,8 @@ both when it rejects the client token and when Android rejects the proxy's
 upstream token. Run this from the VM; the SSH alias remains `orc-phone`:
 
 ```sh
-python -m messagingforge --check-phone-via-ssh orc-phone
-python -m messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
+messagingforge --check-phone-via-ssh orc-phone
+messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
 ```
 
 The SSH check reads the phone's private SMS configuration and performs only
@@ -220,10 +220,10 @@ After the phone reports a verified connection, update MessagingForge on the VM. 
 the actual phone alias `S26Ultra` and keeping the tunnel running:
 
 ```sh
-python -m messagingforge --check-phone-via-ssh S26Ultra
-python -m messagingforge --import-token-from-ssh S26Ultra --config "$HOME/.config/techforge-messaging/phone-guided.env"
-python -m messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env" --check-setup
-python -m messagingforge.desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env"
+messagingforge --check-phone-via-ssh S26Ultra
+messagingforge --import-token-from-ssh S26Ultra --config "$HOME/.config/techforge-messaging/phone-guided.env"
+messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env" --check-setup
+messagingforge-desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env"
 ```
 
 Choose a new filename if `phone-guided.env` exists; existing files are deliberately

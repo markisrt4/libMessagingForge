@@ -17,11 +17,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
-
-[project.scripts]
-messagingforge = "messagingforge.__main__:main"
-messagingforge-desktop = "messagingforge.desktop:main"
+pythonpath = ["src", "products/messagingforge-apps/src"]
 
 [tool.ruff]
 target-version = "py311"
@@ -32,5 +28,5 @@ select = ["E9", "F", "I"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src/messagingforge"]
+files = ["src/messagingforge", "products/messagingforge-apps/src/messagingforge_apps"]
 strict = true

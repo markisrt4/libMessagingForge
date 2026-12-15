@@ -44,7 +44,7 @@ From the MessagingForge repository with Termux X11 running:
 
 ```sh
 python -m unittest discover -s tests -v
-python -m messagingforge.desktop
+messagingforge-desktop
 ```
 
 - Resize the window to 600×350 and open New Message. Confirm the search field,

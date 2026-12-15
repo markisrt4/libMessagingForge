@@ -36,7 +36,9 @@ jobs:
           forge-ci check
           forge-ci types
           forge-ci docs
+          python -I -m forge_ci_engine.check_docstrings --root products/messagingforge-apps/src
           forge-ci size
+          python -I -m forge_ci.module_size --max-lines 500 --root products/messagingforge-apps/src
       - name: Install virtual display
         run: sudo apt-get update && sudo apt-get install -y xvfb xauth
       - name: Unit tests
@@ -54,6 +56,7 @@ jobs:
         run: |
           source .venv-quality/bin/activate
           forge-ci build
+          bash ci/check_distributions.sh
       - name: Upload distributions
         if: success()
         uses: actions/upload-artifact@v7
