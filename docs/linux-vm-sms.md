@@ -1,9 +1,11 @@
 # Linux VM SMS: current support and safe checks
 
-The supported SMS path on these feature branches is:
+For MessagingForge commands, follow the [installation steps](../README.md) and activate the virtual environment first.
+
+The supported SMS path for the ORC client is:
 
 ```text
-TechForge in Termux X11
+MessagingForge in Termux X11
   -> authenticated Termux Service Manager at 127.0.0.1:8769
   -> authenticated Android SMS gateway at 127.0.0.1:8773
 ```
@@ -21,7 +23,7 @@ It does not establish a reverse tunnel or SMS forwarding channel.
 
 The Linux installer stores the system Service Manager environment at
 `/etc/openroadcode/service-manager.env`, under a dedicated service account.
-TechForge currently reads the separate SMS client credential from
+MessagingForge currently reads the separate SMS client credential from
 `~/.config/openroadcode/service-manager/env`, the Termux deployment location.
 An absent file on a VM is therefore expected with ordinary runtime pairing.
 Do not create an empty file, change system credential permissions, or copy the
@@ -34,12 +36,10 @@ Pointing the existing proxy at a LAN address is not supported.
 
 ## Run on the Linux VM
 
-From the TechForge repository:
+From the MessagingForge repository:
 
 ```sh
-git switch feature/android-sms-bridge
-git pull --ff-only
-python -m techforge_messaging --check-setup
+python -m messagingforge --check-setup
 systemctl is-active openroadcode-service-manager
 ```
 
@@ -83,14 +83,12 @@ never place the password in these commands. The phone must already have its
 working Termux SMS setup: SMS explicitly enabled, a distinct SMS client token in
 its private Service Manager env file, and the Android credential provisioned.
 
-From the TechForge repository on the VM, verify key login and import **only** the
+From the MessagingForge repository on the VM, verify key login and import **only** the
 SMS client credential into a new private file:
 
 ```sh
-git switch feature/android-sms-bridge
-git pull --ff-only
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes orc-phone true
-python -m techforge_messaging --import-token-from-ssh orc-phone --config "$HOME/.config/techforge-messaging/phone.env"
+python -m messagingforge --import-token-from-ssh orc-phone --config "$HOME/.config/techforge-messaging/phone.env"
 ```
 
 The importer reads the phone's SMS client token over SSH and writes a mode-0600
@@ -103,7 +101,6 @@ For rotation, import to a new filename and select that file with `--config`.
 In a VM terminal, start this foreground tunnel and keep the terminal open:
 
 ```sh
-git switch feature/android-sms-bridge
 ssh -N -T -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -L 127.0.0.1:18769:127.0.0.1:8769 orc-phone
 ```
 
@@ -117,9 +114,8 @@ phone's proxy is reachable. Run the capability check to establish that.
 In another terminal, verify the socket binding and authenticated capabilities:
 
 ```sh
-git switch feature/android-sms-bridge
 ss -ltn 'sport = :18769'
-python -m techforge_messaging --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
+python -m messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
 ```
 
 The listening address must be `127.0.0.1:18769`, never `0.0.0.0` or a LAN address.
@@ -132,8 +128,7 @@ cannot follow an endpoint redirect.
 Once the capability check succeeds, open the desktop client:
 
 ```sh
-git switch feature/android-sms-bridge
-python -m techforge_messaging.desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone.env"
+python -m messagingforge.desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone.env"
 ```
 
 Verify Contacts permission denied and granted, conversations, opening history,
@@ -144,7 +139,6 @@ Never retry a real send automatically after connection loss.
 Focused automated checks (synthetic data and a loopback HTTP server):
 
 ```sh
-git switch feature/android-sms-bridge
 python -m unittest discover -s tests -p test_tunnel.py -v
 python -m unittest discover -s tests -p test_setup.py -v
 python -m unittest discover -s tests -p test_orc_sms.py -v
@@ -161,10 +155,8 @@ both when it rejects the client token and when Android rejects the proxy's
 upstream token. Run this from the VM; the SSH alias remains `orc-phone`:
 
 ```sh
-git switch feature/android-sms-bridge
-git pull --ff-only
-python -m techforge_messaging --check-phone-via-ssh orc-phone
-python -m techforge_messaging --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
+python -m messagingforge --check-phone-via-ssh orc-phone
+python -m messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone.env" --check-setup
 ```
 
 The SSH check reads the phone's private SMS configuration and performs only
@@ -199,14 +191,13 @@ output. Login banners are ignored rather than printed. SSH exit 255 is reported
 as a connection/key-authentication failure; other nonzero exits identify a failed
 phone-side Python command. A successful SSH exit without one valid framed report
 is a separate error. Captured stdout/stderr are withheld in every failure case.
-Update TechForge and repeat `--check-phone-via-ssh orc-phone`; share only its
+Update MessagingForge and repeat `--check-phone-via-ssh orc-phone`; share only its
 sanitized output. Failure of this diagnostic does not identify which SMS
 credential caused a separate HTTP 401.
 
 Regression checks for framing, banners, duplicate reports and sanitized failures:
 
 ```sh
-git switch feature/android-sms-bridge
 python -m unittest discover -s tests -p test_phone_check.py -v
 python -m unittest discover -s tests -p test_setup.py -v
 ```
@@ -225,16 +216,14 @@ updated SSH importer automatically selects this client token; diagnostics report
 `guided connection` and use the corresponding saved Android token. They still
 never print credentials. Runtime pairing and the VM's SSH tunnel remain separate.
 
-After the phone reports a verified connection, update TechForge on the VM. Using
+After the phone reports a verified connection, update MessagingForge on the VM. Using
 the actual phone alias `S26Ultra` and keeping the tunnel running:
 
 ```sh
-git switch feature/android-sms-bridge
-git pull --ff-only
-python -m techforge_messaging --check-phone-via-ssh S26Ultra
-python -m techforge_messaging --import-token-from-ssh S26Ultra --config "$HOME/.config/techforge-messaging/phone-guided.env"
-python -m techforge_messaging --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env" --check-setup
-python -m techforge_messaging.desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env"
+python -m messagingforge --check-phone-via-ssh S26Ultra
+python -m messagingforge --import-token-from-ssh S26Ultra --config "$HOME/.config/techforge-messaging/phone-guided.env"
+python -m messagingforge --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env" --check-setup
+python -m messagingforge.desktop --port 18769 --config "$HOME/.config/techforge-messaging/phone-guided.env"
 ```
 
 Choose a new filename if `phone-guided.env` exists; existing files are deliberately

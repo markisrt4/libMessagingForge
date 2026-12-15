@@ -1,10 +1,11 @@
 """Tk behavior tests with fake contacts; require an X11 display, never send SMS."""
+
 import queue
 import tkinter as tk
 import unittest
 from unittest.mock import Mock
 
-from techforge_messaging.desktop import MessagingWindow, RecipientPicker
+from messagingforge.desktop import MessagingWindow, RecipientPicker
 
 
 class RecipientPickerTests(unittest.TestCase):
@@ -22,19 +23,24 @@ class RecipientPickerTests(unittest.TestCase):
 
     def tearDown(self):
         if hasattr(self, "root"):
+            for timer in self.root.tk.call("after", "info"):
+                self.root.after_cancel(timer)
             self.root.destroy()
 
     def test_compact_layout_and_explicit_selection(self):
         picker = self.picker
-        picker.set_contacts([{"name": "Alex", "number": "2025550101"},
-                             {"name": "Alex", "number": "2025550102"}])
+        picker.set_contacts(
+            [{"name": "Alex", "number": "2025550101"}, {"name": "Alex", "number": "2025550102"}]
+        )
         self.root.update()
         self.assertLessEqual(picker.winfo_width(), 600)
         self.assertLessEqual(picker.winfo_height(), 350)
         self.assertGreater(picker.results.winfo_height(), 48)
         for button in [picker.use_selected, picker.use_typed]:
-            self.assertLessEqual(button.winfo_rooty() + button.winfo_height(),
-                                 picker.winfo_rooty() + picker.winfo_height())
+            self.assertLessEqual(
+                button.winfo_rooty() + button.winfo_height(),
+                picker.winfo_rooty() + picker.winfo_height(),
+            )
         picker.query.set("alex")
         self.assertEqual(len(picker.visible_choices), 2)
         picker.choose_typed()  # A name is never silently resolved to one number.

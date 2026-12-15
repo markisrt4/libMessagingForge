@@ -1,14 +1,25 @@
-"""Privacy-preserving connectivity check for the ORC SMS bridge."""
+"""! @brief Privacy-preserving connectivity check for the ORC SMS bridge."""
+
 from __future__ import annotations
 
 import argparse
 from http.client import HTTPConnection, HTTPException
+from pathlib import Path
 
-from .orc_sms import OrcSmsClient, SmsClientError, add_connection_arguments, token_from_service_manager_env
+from .orc_sms import (
+    OrcSmsClient,
+    SmsClientError,
+    add_connection_arguments,
+    token_from_service_manager_env,
+)
 
 
-def check_setup(port=8769, config_path=None) -> int:
-    """Probe capabilities only; never fetch contacts, conversations, or messages."""
+def check_setup(port: int = 8769, config_path: Path | None = None) -> int:
+    """! @brief Probe capabilities only; never fetch contacts, conversations, or messages.
+    @param port Loopback proxy port.
+    @param config_path Optional private token file.
+    @return Diagnostic exit code.
+    """
     endpoint = f"http://127.0.0.1:{port}"
     print(f"SMS endpoint: {endpoint} (local machine only)")
     try:
@@ -47,20 +58,35 @@ def check_setup(port=8769, config_path=None) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Check ORC SMS connectivity without displaying SMS content")
+    """! @brief Run the client and report its exit status.
+    @return Process exit code.
+    """
+    parser = argparse.ArgumentParser(
+        description="Check ORC SMS connectivity without displaying SMS content"
+    )
     add_connection_arguments(parser)
-    parser.add_argument("--import-token-from-ssh", metavar="HOST_ALIAS",
-                        help="Import only the phone's SMS token via a configured SSH host alias")
-    parser.add_argument("--check-phone-via-ssh", metavar="HOST_ALIAS",
-                        help="Check both phone SMS authentication hops over SSH, without personal data")
+    parser.add_argument(
+        "--import-token-from-ssh",
+        metavar="HOST_ALIAS",
+        help="Import only the phone's SMS token via a configured SSH host alias",
+    )
+    parser.add_argument(
+        "--check-phone-via-ssh",
+        metavar="HOST_ALIAS",
+        help="Check both phone SMS authentication hops over SSH, without personal data",
+    )
     parser.add_argument("--thread-id", type=int, help="Also verify access to a specific thread")
-    parser.add_argument("--check-setup", action="store_true",
-                        help="Check local configuration and SMS capabilities without personal data")
+    parser.add_argument(
+        "--check-setup",
+        action="store_true",
+        help="Check local configuration and SMS capabilities without personal data",
+    )
     args = parser.parse_args()
     if args.check_phone_via_ssh:
         if args.import_token_from_ssh or args.check_setup or args.thread_id is not None:
             parser.error("--check-phone-via-ssh cannot be combined with other checks or import")
         from .ssh_setup import check_phone_sms
+
         try:
             report = check_phone_sms(args.check_phone_via_ssh)
         except SmsClientError as exc:
@@ -73,8 +99,11 @@ def main() -> int:
         return 0 if report["proxy_http"] == report["android_http"] == 200 else 1
     if args.import_token_from_ssh:
         if args.check_setup or args.thread_id is not None or args.config is None:
-            parser.error("--import-token-from-ssh requires --config and cannot be combined with checks")
+            parser.error(
+                "--import-token-from-ssh requires --config and cannot be combined with checks"
+            )
         from .ssh_setup import import_sms_token
+
         try:
             import_sms_token(args.import_token_from_ssh, args.config)
         except SmsClientError as exc:
@@ -87,7 +116,9 @@ def main() -> int:
             parser.error("--check-setup cannot be combined with --thread-id")
         return check_setup(args.port, args.config)
     try:
-        client = OrcSmsClient(token_from_service_manager_env(args.config), f"http://127.0.0.1:{args.port}")
+        client = OrcSmsClient(
+            token_from_service_manager_env(args.config), f"http://127.0.0.1:{args.port}"
+        )
         conversations = client.conversations()
         print("SMS proxy: connected")
         print("Conversations returned:", len(conversations))

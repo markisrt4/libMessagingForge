@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from techforge_messaging.orc_sms import OrcSmsClient, SmsClientError, token_from_service_manager_env
+from messagingforge.orc_sms import OrcSmsClient, SmsClientError, token_from_service_manager_env
 
 
 class FakeResponse:
@@ -40,9 +40,10 @@ class SmsClientTests(unittest.TestCase):
                 token_from_service_manager_env(path)
 
     def test_conversations_authenticated(self):
-        with patch("techforge_messaging.orc_sms.urlopen", return_value=FakeResponse(
-            {"conversations": [{"thread_id": 1, "address": "private"}]}
-        )) as opener:
+        with patch(
+            "messagingforge.orc_sms.urlopen",
+            return_value=FakeResponse({"conversations": [{"thread_id": 1, "address": "private"}]}),
+        ) as opener:
             rows = OrcSmsClient("secret").conversations(limit=3)
             self.assertEqual(rows[0]["thread_id"], 1)
             request = opener.call_args.args[0]
@@ -50,9 +51,9 @@ class SmsClientTests(unittest.TestCase):
             self.assertIn("limit=3", request.full_url)
 
     def test_messages_include_thread_id(self):
-        with patch("techforge_messaging.orc_sms.urlopen", return_value=FakeResponse(
-            {"messages": [{"id": 2}]}
-        )) as opener:
+        with patch(
+            "messagingforge.orc_sms.urlopen", return_value=FakeResponse({"messages": [{"id": 2}]})
+        ) as opener:
             self.assertEqual(len(OrcSmsClient("secret").messages(42)), 1)
             self.assertIn("thread_id=42", opener.call_args.args[0].full_url)
 
@@ -65,9 +66,10 @@ class SmsClientTests(unittest.TestCase):
             OrcSmsClient("secret", "http://example.org:8769")
 
     def test_rejects_invalid_response_without_leaking_body(self):
-        with patch("techforge_messaging.orc_sms.urlopen", return_value=FakeResponse(
-            {"messages": [{"body": "private text"}]}
-        )):
+        with patch(
+            "messagingforge.orc_sms.urlopen",
+            return_value=FakeResponse({"messages": [{"body": "private text"}]}),
+        ):
             with self.assertRaises(SmsClientError) as result:
                 OrcSmsClient("secret").conversations()
             self.assertNotIn("private text", str(result.exception))

@@ -1,31 +1,53 @@
-# TechForge Messaging
+# libMessagingForge
 
-Standalone cross-platform messaging software from M.R. TechForge.
+A Python library for representing messages and integrating SMS with OpenRoadCode.
+The included Linux desktop client reads conversations and contacts through the
+ORC Service Manager, keeps drafts in memory and asks before submitting an SMS.
 
-## Goal
+## Install from a checkout
 
-A common messaging experience for Linux desktops and OpenRoadCode, backed initially by the existing Android Bridge and later by optional provider integrations such as Telnyx.
+Use Python 3.11 or newer. The core has no third-party runtime dependencies.
+For the desktop client, install Tk for your interpreter (Debian package
+`python3-tk`) and use a graphical session.
 
-## Milestone 1: SMS round trip
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+messagingforge --help
+```
 
-Prove that a Linux test client can securely request an SMS send through Android Bridge and receive an incoming SMS event in return. Validate Android SMS permissions and default-handler restrictions before committing to a specific implementation.
+## Use the library
 
-## Design principles
+```python
+from messagingforge import DeliveryState, Message, MessageDirection
 
-- Independent messaging core, separate from OpenRoadCode.
-- Pluggable transport adapters and distinct personal/business identities.
-- Explicit device pairing, authenticated requests, revocation and minimal permissions.
-- User-initiated sending, with future automation requiring explicit authorization.
-- Local-first data handling and tests before merging feature branches.
+message = Message(
+    id="local-1", account_id="personal", peer="+12025550123",
+    body="On my way", direction=MessageDirection.OUTBOUND,
+    state=DeliveryState.QUEUED, timestamp_ms=1750000000000,
+)
+```
 
-## Status
+Constructing a message performs no I/O. See the [interface guide](docs/interfaces.md)
+for transport semantics and the separate ORC client API.
 
-SMS conversations, message history, drafts, Android contact lookup, and explicitly
-confirmed SMS sends are implemented on the Android SMS bridge feature branch.
+## Upgrading from techforge-messaging
+
+Install the new distribution and replace `techforge_messaging` imports and
+module invocations with `messagingforge`. The old Python namespace is no longer
+provided. Existing private token files can stay in place. Pass their paths via
+`--config` as before. No credentials are migrated automatically.
+
+## Development
+
+See [Contributing](CONTRIBUTING.md) for the Forge checks and test setup.
+The [Android Bridge discovery notes](docs/android-bridge-discovery.md) and
+[original milestone](docs/milestone-01-sms-roundtrip.md) describe early design work.
 
 ## Desktop SMS client
 
-The first desktop interface is implemented in `techforge_messaging.desktop` using
+The first desktop interface is implemented in `messagingforge.desktop` using
 Python's standard Tkinter GUI. It shows up to 200 conversations, and up to 200
 messages in the selected thread. The viewer uses the independently authenticated
 local ORC SMS proxy at `127.0.0.1:8769`. Sending requires the separate Send SMS
@@ -35,9 +57,8 @@ On a Debian desktop with access to the **same local ORC Service Manager**
 and its private `~/.config/openroadcode/service-manager/env` token:
 
 ```bash
-git switch feature/android-sms-bridge
 sudo apt install python3-tk
-python3 -m techforge_messaging.desktop
+messagingforge-desktop
 ```
 
 For Termux X11, install a Python build with Tkinter support and start an X11
@@ -46,23 +67,21 @@ client's perspective; running the viewer on a different Linux machine requires
 the [SSH tunnel setup](docs/linux-vm-sms.md#connect-through-an-existing-ssh-login).
 Both SMS services retain their loopback endpoints.
 
-For headless smoke testing, continue using `python -m techforge_messaging`.
+For headless smoke testing, continue using `python -m messagingforge`.
 The new contact picker still needs manual verification on Termux X11.
 
 ### Linux VM pairing and SMS
 
 Pairing ORC Companion on the phone to a Linux VM authorizes the phone to control
-that VM's runtime. It does not connect TechForge on the VM to the phone's SMS
+that VM's runtime. It does not connect MessagingForge on the VM to the phone's SMS
 gateway or grant SMS access. The current Linux Service Manager does not implement
 the SMS routes. Installing it or copying its administrator/pairing credential
-into TechForge's configuration does not enable SMS.
+into MessagingForge's configuration does not enable SMS.
 
 For a read-only setup check that does not fetch contacts or messages:
 
 ```sh
-git switch feature/android-sms-bridge
-git pull --ff-only
-python -m techforge_messaging --check-setup
+python -m messagingforge --check-setup
 ```
 
 The command checks the local SMS configuration and requests only
@@ -96,10 +115,8 @@ This change adds no dependencies, permissions, endpoints, or credential handling
 From this repository, run tests with an active X11 display:
 
 ```sh
-git switch feature/android-sms-bridge
-git pull --ff-only
 python -m unittest discover -s tests -v
-python -m techforge_messaging.desktop
+python -m messagingforge.desktop
 ```
 
 Picker GUI tests skip explicitly when no display is available; pure recipient

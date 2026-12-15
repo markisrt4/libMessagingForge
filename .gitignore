@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv*/
+build/
+dist/
+.*_cache/
+.forge-ci/
+test-results.xml
+*.env

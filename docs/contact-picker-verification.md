@@ -1,5 +1,7 @@
 # Recipient picker and Android Contacts verification
 
+For MessagingForge commands, follow the [installation steps](../README.md) and activate the virtual environment first.
+
 No part of this procedure requires sending an SMS. Use synthetic contacts where
 possible and keep phone numbers, messages, credentials, and contact dumps out of
 shared output and screenshots.
@@ -25,26 +27,24 @@ Update on the phone. Check the installed app version includes `+ef6397b`.
    section, and confirm **Allow contacts lookup** is visible without Advanced.
 2. With Contacts permission denied in Android app settings, tap that action and
    deny the request. Confirm the card reports missing/denied Contacts permission.
-   The SMS gateway should remain usable and TechForge manual entry should work.
+   The SMS gateway should remain usable and MessagingForge manual entry should work.
 3. Tap **Allow contacts lookup** again and grant permission. If Android no longer
    prompts after repeated denials, grant Contacts in Android app settings.
    Confirm the card reports Contacts permission granted.
-4. Reopen TechForge's New Message dialog (each opening reloads contacts), search
+4. Reopen MessagingForge's New Message dialog (each opening reloads contacts), search
    a known test contact, and confirm the names and all returned numbers appear.
    The API is capped at 200 phone entries. Refresh conversations separately to
    refresh their contact labels.
 5. Toggle Simple/Advanced and reopen the SMS/messages card. Confirm permission
    status persists and the action remains visible in Simple mode.
 
-## TechForge: compact display checks
+## MessagingForge: compact display checks
 
-From the TechForge repository with Termux X11 running:
+From the MessagingForge repository with Termux X11 running:
 
 ```sh
-git switch feature/android-sms-bridge
-git pull --ff-only
 python -m unittest discover -s tests -v
-python -m techforge_messaging.desktop
+python -m messagingforge.desktop
 ```
 
 - Resize the window to 600×350 and open New Message. Confirm the search field,

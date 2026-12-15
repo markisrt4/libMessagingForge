@@ -1,19 +1,23 @@
 """Synthetic recipients only; no device or SMS transport access."""
+
 import unittest
 
-from techforge_messaging.recipients import recipient_choices, search_recipients, valid_recipient
+from messagingforge.recipients import recipient_choices, search_recipients, valid_recipient
 
 
 class RecipientTests(unittest.TestCase):
     def setUp(self):
-        self.choices = recipient_choices([
-            {"name": "Alex", "number": "+1 (202) 555-0101"},
-            {"name": "Alex", "number": "+1 (202) 555-0102"},
-            {"name": "Alex", "number": "+1 (202) 555-0101"},
-            {"name": "Zoë", "number": "5550103"},
-            {"name": "", "number": "12345"},
-            {"name": "No number"},
-        ], ["+12025550101", "5550104", "not a number"])
+        self.choices = recipient_choices(
+            [
+                {"name": "Alex", "number": "+1 (202) 555-0101"},
+                {"name": "Alex", "number": "+1 (202) 555-0102"},
+                {"name": "Alex", "number": "+1 (202) 555-0101"},
+                {"name": "Zoë", "number": "5550103"},
+                {"name": "", "number": "12345"},
+                {"name": "No number"},
+            ],
+            ["+12025550101", "5550104", "not a number"],
+        )
 
     def test_duplicate_names_and_multiple_numbers_remain_distinct(self):
         rows = search_recipients(self.choices, "aLeX")

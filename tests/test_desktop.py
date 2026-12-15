@@ -1,8 +1,9 @@
 """Focused desktop formatting tests; skip when Tkinter is unavailable."""
+
 import unittest
 
 try:
-    from techforge_messaging.desktop import conversation_label, format_timestamp
+    from messagingforge.desktop import conversation_label, format_timestamp
 except ImportError:
     conversation_label = None
     format_timestamp = None

@@ -3,17 +3,34 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "techforge-messaging"
+name = "libMessagingForge"
 version = "0.1.0"
 description = "Transport-neutral messaging core for Linux and OpenRoadCode"
 requires-python = ">=3.11"
 dependencies = []
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff==0.17.6", "mypy>=1.11", "build"]
 
 [tool.setuptools.packages.find]
-include = ["techforge_messaging*"]
+where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
+
+[project.scripts]
+messagingforge = "messagingforge.__main__:main"
+messagingforge-desktop = "messagingforge.desktop:main"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F", "I"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/messagingforge"]
+strict = true
