@@ -23,9 +23,13 @@ messagingforge --help
 from messagingforge import DeliveryState, Message, MessageDirection
 
 message = Message(
-    id="local-1", account_id="personal", peer="+12025550123",
-    body="On my way", direction=MessageDirection.OUTBOUND,
-    state=DeliveryState.QUEUED, timestamp_ms=1750000000000,
+    id="local-1",
+    account_id="personal",
+    peer="+12025550123",
+    body="On my way",
+    direction=MessageDirection.OUTBOUND,
+    state=DeliveryState.QUEUED,
+    timestamp_ms=1750000000000,
 )
 ```
 
