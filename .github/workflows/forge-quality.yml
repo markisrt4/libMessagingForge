@@ -33,18 +33,13 @@ jobs:
       - name: Shared static validation
         run: |
           source .venv-quality/bin/activate
-          forge-ci check
-          forge-ci types
-          forge-ci docs
+          ci/forge static
           python -I -m forge_ci_engine.check_docstrings --root products/messagingforge-apps/src
-          forge-ci size
           python -I -m forge_ci.module_size --max-lines 500 --root products/messagingforge-apps/src
       - name: Install virtual display
         run: sudo apt-get update && sudo apt-get install -y xvfb xauth
       - name: Unit tests
-        run: |
-          source .venv-quality/bin/activate
-          xvfb-run -a forge-ci test -- --junitxml=test-results.xml
+        run: xvfb-run -a ci/forge test -- --junitxml=test-results.xml
       - name: Upload JUnit report
         if: always()
         uses: actions/upload-artifact@v7
@@ -55,7 +50,7 @@ jobs:
       - name: Build distributions
         run: |
           source .venv-quality/bin/activate
-          forge-ci build
+          ci/forge build
           bash ci/check_distributions.sh
       - name: Upload distributions
         if: success()
